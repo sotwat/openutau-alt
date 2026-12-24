@@ -1,5 +1,5 @@
 【1　OpenUtau Altを入れる】
-Apple Silicon Mac 用　｜　v0.1.0　｜　OpenUtau 0.1.576を基にした非公式派生版
+Apple Silicon Mac 用　｜　v0.1.0　｜　OpenUtau 0.1.577.8 Alphaを基にした非公式派生版
 歌声音源は別途必要です。画面の操作だけでアプリとLogic Pro用の音源プラグインを入れます。すでにZIPを展開した方は、手順 2 から始めてください。
 
 ■ 1　使うMacとファイルを確認

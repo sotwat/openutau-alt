@@ -8,4 +8,4 @@ linux-x64|linux-arm64) target=Portable;; # portable CPU ONNX package, including 
 osx-arm64) target=OSX;;
 *) exit 2;;
 esac
-dotnet publish "$src/OpenUtau/OpenUtau.csproj" -c Release -r "$rid" --self-contained true -m:1 -p:PlusTarget="$target" -p:EnableWindowsTargeting=true -p:Version=0.1.576 -p:AssemblyVersion=0.1.576 -p:FileVersion=0.1.576 -p:RuntimeFrameworkVersion=10.0.13 -p:PublishReadyToRun=false -p:NuGetAudit=false -v:q -o "${PLUS_BUILD_DIR:?Specify candidate output directory}/$rid"
+dotnet publish "$src/OpenUtau/OpenUtau.csproj" -c Release -r "$rid" --self-contained true -m:1 -p:PlusTarget="$target" -p:EnableWindowsTargeting=true -p:Version=0.1.577.8 -p:AssemblyVersion=0.1.577.8 -p:FileVersion=0.1.577.8 -p:RuntimeFrameworkVersion=10.0.13 -p:PublishReadyToRun=false -p:NuGetAudit=false -v:q -o "${PLUS_BUILD_DIR:?Specify candidate output directory}/$rid"

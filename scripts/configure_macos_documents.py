@@ -10,7 +10,7 @@ def configure(app):
     bundle_id = 'moe.kakaru.openutau.logic-au'
     info.update(CFBundleIdentifier='io.github.sotwat.openutau-plus', CFBundleName='OpenUtau Alt',
                 CFBundleDisplayName='OpenUtau Alt', CFBundleShortVersionString='0.1.0',
-                CFBundleVersion='0.1.576.16')
+                CFBundleVersion='0.1.577.8')
     info['UTExportedTypeDeclarations'] = [
         {'UTTypeIdentifier': bundle_id + '.' + ext, 'UTTypeDescription': name,
          'UTTypeConformsTo': ['public.data'],

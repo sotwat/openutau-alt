@@ -1,6 +1,6 @@
 # OpenUtau Alt v0.1.0
 
-OpenUtau 0.1.576をベースに、DAW連携や調声・編集機能を拡張した非公式の派生版です。歌声ライブラリは別途ご用意ください。
+OpenUtau 0.1.577.8 Alphaをベースに、DAW連携や調声・編集機能を拡張した非公式の派生版です。歌声ライブラリは別途ご用意ください。
 
 ## [Apple Silicon Mac用セットアップをダウンロード](https://github.com/sotwat/openutau-alt/releases/download/v0.1.0/OpenUtau-Alt-v0.1.0-macos-arm64-setup.zip)
 
@@ -13,6 +13,10 @@ OpenUtau 0.1.576をベースに、DAW連携や調声・編集機能を拡張し�
 | Linux | [x64](https://github.com/sotwat/openutau-alt/releases/download/v0.1.0/OpenUtau-Alt-v0.1.0-linux-x64.zip) ・ [ARM64](https://github.com/sotwat/openutau-alt/releases/download/v0.1.0/OpenUtau-Alt-v0.1.0-linux-arm64.zip) | 本体・VST3・CLAP |
 
 Windows・Linux版は実機未検証です。各ZIP内のREADME.txtに導入方法があります。末尾が .sha256 のファイルはダウンロードの検証用で、通常のインストールには不要です。GitHubの「Source code」は開発者向けです。
+
+## ベースと主な機能
+
+[公式 0.1.577.8 Alpha](https://github.com/openutau/OpenUtau/releases/tag/0.1.577.8-alpha) をベースに更新しました。MacのWebGPU、トラックの合成進捗表示、音源未選択時のサイン波再生、フォント変更、Sキーでの音符分割などを取り込んでいます。[操作と検証範囲](docs/plus.md)
 
 ## Macでの導入
 
@@ -49,7 +53,7 @@ CLASSIC用の追加エンジンMelosをApple Siliconネイティブで導入す�
 
 ## 機能別の開発元・参考実装
 
-OpenUtau Alt は [OpenUtau 0.1.576](https://github.com/openutau/OpenUtau/tree/bc194b6fe4897427a73066390b286e11205fd10f) を基にした非公式の派生版です。各機能の元になったプロジェクトと、Altでの使い方をまとめました。
+OpenUtau Alt は [OpenUtau 0.1.577.8 Alpha](https://github.com/openutau/OpenUtau/tree/c5a847be108eb406f83d8d4ca7b24b2433bebbc4) を基にした非公式の派生版です。各機能の元になったプロジェクトと、Altでの使い方をまとめました。
 
 | 機能 | 開発元・参考実装 | Altでの利用内容 |
 |---|---|---|
@@ -84,7 +88,7 @@ OpenUtau Alt は [OpenUtau 0.1.576](https://github.com/openutau/OpenUtau/tree/bc
 
 ## 公式配布版に追加した機能
 
-2026年11月5日に、公式の安定版[0.1.576](https://github.com/openutau/OpenUtau/releases/tag/0.1.576)と、最新試験版[0.1.577.8 Alpha](https://github.com/openutau/OpenUtau/releases/tag/0.1.577.8-alpha)のソースを照合した一覧です。この配布のベースは安定版0.1.576です。Alpha固有の新機能をすべて取り込んだ版ではありません。
+以下は[公式 0.1.577.8 Alpha](https://github.com/openutau/OpenUtau/releases/tag/0.1.577.8-alpha)をベースに、OpenUtau Altで追加・拡張した機能です。
 
 - **Logic Pro用Audio Unit音源**：OpenUtau Bridge AUとApple Silicon用のローカル中継を追加。公式DAW連携のVST3/CLAPに加え、Logic Proから利用できます。譜面編集は別のOpenUtauウィンドウで行います。
 - **Logic用の接続案内**：DAW Integration画面にAUの導入状態とLogic向けの接続先・手順を表示します。

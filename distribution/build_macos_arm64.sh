@@ -15,7 +15,7 @@ test "$#" -eq 0 || { echo "Usage: $0" >&2; exit 2; }
 
 if [ -n "${PLUS_BASE_ZIP:-}" ]; then
     case "$(shasum -a 256 "$PLUS_BASE_ZIP" | cut -d ' ' -f 1)" in
-        1c6a4586a398f6fe1f8bd87c8ef6508900ca535118f7a27a4256f682490b48d6|c58afaf85f9748559f6fea89be7b75f1ea9e9024646437bb8bd290fc6302557d) ;;
+        1c6a4586a398f6fe1f8bd87c8ef6508900ca535118f7a27a4256f682490b48d6|c58afaf85f9748559f6fea89be7b75f1ea9e9024646437bb8bd290fc6302557d|bbab96e2854ba503d2357fa9d035b9076151675ecdb65f44237904114e2caeab) ;;
         *) echo "Unexpected base ZIP" >&2; exit 1 ;;
     esac
     test -s "$repo/build/plus/osx-arm64/OpenUtau.dll"

@@ -50,7 +50,7 @@ DAWが対応する形式を1つ選んでください。フォルダーがなけ�
 専用のテスト曲でOpenUtau Bridgeを音源トラックに挿し、両方のテンポを揃えます。OpenUtau Altの「ツール」→「DAW Integration」でRefresh、該当するBridgeを選びConnectを押します。Logic用の説明はMac専用です。
 「ツール → 設定… → ショートカットキー」で操作名を検索し、Ctrl+Enter などを入力してキーを変更できます。
 歌声ライブラリは別途必要です。Apple Silicon版専用の外部自動調声ツール、AU、セットアップ、MCP、自動更新は含みません。制作データのコピーでお試しください。
-ベースはOpenUtau 0.1.576。UtauVからハモリ生成と音素変換、OpenUtau LunaiからSVP出力とJapanese+、irorange27の派生版からMIDI転写を移植しています。
+ベースはOpenUtau 0.1.577.8 Alpha。UtauVからハモリ生成と音素変換、OpenUtau LunaiからSVP出力とJapanese+、irorange27の派生版からMIDI転写を移植しています。
 https://github.com/openutau/OpenUtau
 https://github.com/emeraldsingers/UtauV
 https://github.com/keirokeer/OpenUtau-lunai
