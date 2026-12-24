@@ -1,0 +1,51 @@
+--- a/src/detail/auv2/auv2_base_classes.h
++++ b/src/detail/auv2/auv2_base_classes.h
+@@ -583 +583,4 @@
+-  }
++    PropertyChanged(kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0);
++  }
++  OSStatus ReportSaveFailure(OSStatus result);
++  std::atomic<bool> _reportedSaveFailure{false};
+--- a/src/wrapasauv2.cpp
++++ b/src/wrapasauv2.cpp
+@@ -1369 +1369,12 @@
+-OSStatus WrapAsAUV2::SaveState(CFPropertyListRef *ptPList)
++OSStatus WrapAsAUV2::ReportSaveFailure(OSStatus result)
++{
++  if (!_reportedSaveFailure.exchange(true))
++    CFUserNotificationDisplayNotice(
++        0, kCFUserNotificationStopAlertLevel, nullptr, nullptr, nullptr,
++        CFSTR("OpenUtau AU：歌声を保存できませんでした"),
++        CFSTR("プロジェクトを閉じる前に、OpenUtauで譜面（.ustx）を保存してください。歌声の同期が完了したら、Logicでもう一度保存してください。"),
++        CFSTR("OK"));
++  return result;
++}
++
++OSStatus WrapAsAUV2::SaveState(CFPropertyListRef *ptPList) try
+@@ -1384 +1395,2 @@
+-    _plugin->_ext._state->save(_plugin->_plugin, chunk);
++    if (!_plugin->_ext._state->save(_plugin->_plugin, chunk) || !chunk.size())
++      return ReportSaveFailure(kAudioUnitErr_CannotDoInCurrentContext);
+@@ -1388 +1400 @@
+-    if (err != noErr) return err;
++    if (err != noErr) return ReportSaveFailure(err);
+@@ -1390,0 +1403 @@
++    if (!tData) return ReportSaveFailure(kAudio_MemFullError);
+@@ -1397,0 +1411 @@
++    if (!tData) return ReportSaveFailure(kAudio_MemFullError);
+@@ -1401,0 +1416,2 @@
++
++    if (!*dict) { CFRelease(tData); return ReportSaveFailure(kAudio_MemFullError); }
+@@ -1433,0 +1450 @@
++  _reportedSaveFailure.store(false);
+@@ -1434,0 +1452,2 @@
++} catch (const std::bad_alloc &) {
++  return ReportSaveFailure(kAudio_MemFullError);
+@@ -1477 +1496,2 @@
+-      _plugin->_ext._state->load(_plugin->_plugin, chunk);
++      if (!_plugin->_ext._state->load(_plugin->_plugin, chunk))
++        return kAudioUnitErr_InvalidPropertyValue;
+@@ -1500 +1520,2 @@
+-      _plugin->_ext._state->load(_plugin->_plugin, chunk);
++      if (!_plugin->_ext._state->load(_plugin->_plugin, chunk))
++        return kAudioUnitErr_InvalidPropertyValue;

@@ -1,0 +1,1048 @@
+--- a/OpenUtau.Core/Ustx/UNote.cs
++++ b/OpenUtau.Core/Ustx/UNote.cs
+@@ -501,6 +501,7 @@
+     public class UPitch {
+         public List<PitchPoint> data = new List<PitchPoint>();
+         public bool snapFirst = true;
++        public VocalTechniqueState? techniques;
+
+         public void AddPoint(PitchPoint p) {
+             data.Add(p);
+@@ -515,6 +516,7 @@
+             var result = new UPitch() {
+                 data = data.Select(p => p.Clone()).ToList(),
+                 snapFirst = snapFirst,
++                techniques = techniques?.Clone(),
+             };
+             return result;
+         }
+--- a/OpenUtau/ViewModels/NotePropertiesViewModel.cs
++++ b/OpenUtau/ViewModels/NotePropertiesViewModel.cs
+@@ -153,8 +153,101 @@
+             DocManager.Inst.AddSubscriber(this);
+         }
+
++        public bool ScoopEnabled => AllTechniqueEnabled("scoop");
++        public bool FallEnabled => AllTechniqueEnabled("fall");
++        public bool HammerEnabled => AllTechniqueEnabled("hammer");
++        public bool PullEnabled => AllTechniqueEnabled("pull");
++        public bool OvershootEnabled => AllTechniqueEnabled("overshoot");
++        public bool RiseEnabled => AllTechniqueEnabled("rise");
++
++        public float ScoopDepth => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "ScoopDepth") : VocalTechniques.Parameter(selectedNotes.First().pitch, "ScoopDepth");
++        public float ScoopLength => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "ScoopLength") : VocalTechniques.Parameter(selectedNotes.First().pitch, "ScoopLength");
++        public int ScoopCurve {
++            get => (int)( selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "ScoopCurve") : VocalTechniques.Parameter(selectedNotes.First().pitch, "ScoopCurve"));
++            set => ChangeTechniqueShape("ScoopCurve", value);
++        }
++        public float FallDepth => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "FallDepth") : VocalTechniques.Parameter(selectedNotes.First().pitch, "FallDepth");
++        public float FallLength => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "FallLength") : VocalTechniques.Parameter(selectedNotes.First().pitch, "FallLength");
++        public int FallCurve {
++            get => (int)( selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "FallCurve") : VocalTechniques.Parameter(selectedNotes.First().pitch, "FallCurve"));
++            set => ChangeTechniqueShape("FallCurve", value);
++        }
++        public float HammerDepth => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "HammerDepth") : VocalTechniques.Parameter(selectedNotes.First().pitch, "HammerDepth");
++        public float HammerLength => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "HammerLength") : VocalTechniques.Parameter(selectedNotes.First().pitch, "HammerLength");
++        public float HammerRise => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "HammerRise") : VocalTechniques.Parameter(selectedNotes.First().pitch, "HammerRise");
++        public float PullDepth => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "PullDepth") : VocalTechniques.Parameter(selectedNotes.First().pitch, "PullDepth");
++        public float PullLength => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "PullLength") : VocalTechniques.Parameter(selectedNotes.First().pitch, "PullLength");
++        public float PullDrop => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "PullDrop") : VocalTechniques.Parameter(selectedNotes.First().pitch, "PullDrop");
++        public float OvershootDepth => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "OvershootDepth") : VocalTechniques.Parameter(selectedNotes.First().pitch, "OvershootDepth");
++        public float OvershootLength => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "OvershootLength") : VocalTechniques.Parameter(selectedNotes.First().pitch, "OvershootLength");
++        public int OvershootCurve {
++            get => (int)(selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "OvershootCurve") : VocalTechniques.Parameter(selectedNotes.First().pitch, "OvershootCurve"));
++            set => ChangeTechniqueShape("OvershootCurve", value);
++        }
++        public float RiseDepth => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "RiseDepth") : VocalTechniques.Parameter(selectedNotes.First().pitch, "RiseDepth");
++        public float RiseLength => selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "RiseLength") : VocalTechniques.Parameter(selectedNotes.First().pitch, "RiseLength");
++        public int RiseCurve {
++            get => (int)(selectedNotes.Count == 0 ? VocalTechniques.Parameter(new UPitch(), "RiseCurve") : VocalTechniques.Parameter(selectedNotes.First().pitch, "RiseCurve"));
++            set => ChangeTechniqueShape("RiseCurve", value);
++        }
++
++        private void ChangeTechniqueShape(string key, int value) {
++            if (NoteLoading || Part == null || selectedNotes.Count == 0 || value < 0 ||
++                value == VocalTechniques.Parameter(selectedNotes.First().pitch, key)) { return; }
++            DocManager.Inst.StartUndoGroup("command.property.edit");
++            bool wasPressed = PanelControlPressed;
++            PanelControlPressed = true;
++            SetNoteParams("Technique:" + key, (float)value);
++            PanelControlPressed = wasPressed;
++            DocManager.Inst.EndUndoGroup();
++        }
++
++        private bool AllTechniqueEnabled(string name) => selectedNotes.Count > 0 &&
++            selectedNotes.All(n => VocalTechniques.IsEnabled(n.pitch, name));
++
++        private void RefreshTechniques() {
++            this.RaisePropertyChanged(nameof(ScoopDepth));
++            this.RaisePropertyChanged(nameof(ScoopLength));
++            this.RaisePropertyChanged(nameof(ScoopCurve));
++            this.RaisePropertyChanged(nameof(FallDepth));
++            this.RaisePropertyChanged(nameof(FallLength));
++            this.RaisePropertyChanged(nameof(FallCurve));
++            this.RaisePropertyChanged(nameof(HammerDepth));
++            this.RaisePropertyChanged(nameof(HammerLength));
++            this.RaisePropertyChanged(nameof(HammerRise));
++            this.RaisePropertyChanged(nameof(PullDepth));
++            this.RaisePropertyChanged(nameof(PullLength));
++            this.RaisePropertyChanged(nameof(PullDrop));
++            this.RaisePropertyChanged(nameof(OvershootDepth));
++            this.RaisePropertyChanged(nameof(OvershootLength));
++            this.RaisePropertyChanged(nameof(OvershootCurve));
++            this.RaisePropertyChanged(nameof(RiseDepth));
++            this.RaisePropertyChanged(nameof(RiseLength));
++            this.RaisePropertyChanged(nameof(RiseCurve));
++
++            this.RaisePropertyChanged(nameof(ScoopEnabled));
++            this.RaisePropertyChanged(nameof(FallEnabled));
++            this.RaisePropertyChanged(nameof(HammerEnabled));
++            this.RaisePropertyChanged(nameof(PullEnabled));
++            this.RaisePropertyChanged(nameof(OvershootEnabled));
++            this.RaisePropertyChanged(nameof(RiseEnabled));
++        }
++
++        public void ToggleTechnique(string name) {
++            if (Part == null || selectedNotes.Count == 0) { return; }
++            bool enabled = !AllTechniqueEnabled(name);
++            DocManager.Inst.StartUndoGroup("command.pitch.editpoint");
++            foreach (var note in selectedNotes) {
++                var pitch = VocalTechniques.Set(note.pitch, note.DurationMs, name, enabled);
++                DocManager.Inst.ExecuteCmd(new SetPitchPointsCommand(Part, note, pitch));
++            }
++            DocManager.Inst.EndUndoGroup();
++            RefreshTechniques();
++        }
++
+         // note -> panel
+         private void OnSelectNotes() {
++            RefreshTechniques();
+             this.RaisePropertyChanged(nameof(Title));
+             ApplyPortamentoPreset = null;
+             ApplyVibratoPreset = null;
+@@ -412,6 +505,7 @@
+                 }
+             } else if (cmd is ExpCommand) {
+                 if (cmd is PitchExpCommand) {
++                    RefreshTechniques();
+                     if (note.pitch.data.Count >= 2) {
+                         PortamentoLength = note.pitch.data.Last().X - note.pitch.data.First().X;
+                         PortamentoStart = note.pitch.data.First().X;
+@@ -452,7 +546,16 @@
+         // panel -> note
+         public void SetNoteParams(string tag, object? obj) {
+             if (AllowNoteEdit && Part != null && selectedNotes.Count > 0) {
+-                if (tag == "Lyric") {
++                if (tag.StartsWith("Technique:")) {
++                    string key = tag.Substring(10);
++                    float value = obj == null ? VocalTechniques.Parameter(new UPitch(), key) :
++                        float.TryParse(obj.ToString(), out var parsed) ? parsed : float.NaN;
++                    foreach (var note in selectedNotes) {
++                        var pitch = VocalTechniques.Adjust(note.pitch, note.DurationMs, key, value);
++                        DocManager.Inst.ExecuteCmd(new SetPitchPointsCommand(Part, note, pitch));
++                    }
++                    RefreshTechniques();
++                } else if (tag == "Lyric") {
+                     if (obj is string s && !string.IsNullOrEmpty(s)) {
+                         foreach (UNote note in selectedNotes) {
+                             DocManager.Inst.ExecuteCmd(new ChangeNoteLyricCommand(Part, note, s));
+--- a/OpenUtau/Controls/NotePropertiesControl.axaml.cs
++++ b/OpenUtau/Controls/NotePropertiesControl.axaml.cs
+@@ -110,6 +110,12 @@
+             }
+         }
+
++        void TechniqueClicked(object sender, RoutedEventArgs e) {
++            if (sender is Control control && control.Tag is string name) {
++                ViewModel.ToggleTechnique(name);
++            }
++        }
++
+         void VibratoEnableClicked(object sender, RoutedEventArgs e) {
+             ViewModel.SetVibratoEnable();
+         }
+@@ -140,6 +146,18 @@
+
+         void OnRemoveVibratoPreset(object sender, RoutedEventArgs e) {
+             ViewModel.RemoveAppliedVibratoPreset();
++        }
++
++        private void TechniqueSliderKeyUp(object? sender, KeyEventArgs e) {
++            if (sender is Slider slider && slider.Tag is string tag &&
++                e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown) {
++                DocManager.Inst.StartUndoGroup("command.property.edit");
++                NotePropertiesViewModel.PanelControlPressed = true;
++                ViewModel.SetNoteParams(tag, (float)slider.Value);
++                NotePropertiesViewModel.PanelControlPressed = false;
++                DocManager.Inst.EndUndoGroup();
++                e.Handled = true;
++            }
+         }
+
+         private void OnKeyDown(object? sender, KeyEventArgs e) {
+--- a/OpenUtau/Controls/NotePropertiesControl.axaml
++++ b/OpenUtau/Controls/NotePropertiesControl.axaml
+@@ -107,6 +107,183 @@
+           </StackPanel>
+         </Expander>
+
++        <Expander Header="歌唱テクニック" IsExpanded="True" HorizontalAlignment="Stretch" Margin="0,2,4,2">
++          <StackPanel IsEnabled="{Binding IsNoteSelected}">
++            <Grid ColumnDefinitions="143,*">
++              <Label Content="しゃくり"/>
++              <ToggleSwitch Grid.Column="1" IsChecked="{Binding ScoopEnabled, Mode=OneWay}"
++                OnContent="{DynamicResource button.on}" OffContent="{DynamicResource button.off}"
++                Tag="scoop" Click="TechniqueClicked"/>
++            </Grid>
++            <StackPanel IsVisible="{Binding ScoopEnabled}">
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="音程差 (cent)"/>
++                <TextBox Grid.Column="2" Text="{Binding ScoopDepth, Mode=OneWay}" Tag="Technique:ScoopDepth"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding ScoopDepth, Mode=OneWay}"
++                  Minimum="0" Maximum="1200" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:ScoopDepth"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="長さ (ms)"/>
++                <TextBox Grid.Column="2" Text="{Binding ScoopLength, Mode=OneWay}" Tag="Technique:ScoopLength"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding ScoopLength, Mode=OneWay}"
++                  Minimum="1" Maximum="2000" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:ScoopLength"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="カーブ"/>
++                <ComboBox Grid.Column="2" Grid.ColumnSpan="3" SelectedIndex="{Binding ScoopCurve, Mode=TwoWay}"
++                  Tag="Technique:ScoopCurve" Focusable="True" HorizontalAlignment="Stretch">
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easeinout}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.linear}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easein}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easeout}"/>
++                </ComboBox>
++              </Grid>
++            </StackPanel>
++            <Grid ColumnDefinitions="143,*">
++              <Label Content="フォール"/>
++              <ToggleSwitch Grid.Column="1" IsChecked="{Binding FallEnabled, Mode=OneWay}"
++                OnContent="{DynamicResource button.on}" OffContent="{DynamicResource button.off}"
++                Tag="fall" Click="TechniqueClicked"/>
++            </Grid>
++            <StackPanel IsVisible="{Binding FallEnabled}">
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="音程差 (cent)"/>
++                <TextBox Grid.Column="2" Text="{Binding FallDepth, Mode=OneWay}" Tag="Technique:FallDepth"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding FallDepth, Mode=OneWay}"
++                  Minimum="0" Maximum="1200" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:FallDepth"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="長さ (ms)"/>
++                <TextBox Grid.Column="2" Text="{Binding FallLength, Mode=OneWay}" Tag="Technique:FallLength"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding FallLength, Mode=OneWay}"
++                  Minimum="1" Maximum="2000" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:FallLength"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="カーブ"/>
++                <ComboBox Grid.Column="2" Grid.ColumnSpan="3" SelectedIndex="{Binding FallCurve, Mode=TwoWay}"
++                  Tag="Technique:FallCurve" Focusable="True" HorizontalAlignment="Stretch">
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easeinout}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.linear}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easein}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easeout}"/>
++                </ComboBox>
++              </Grid>
++            </StackPanel>
++            <Grid ColumnDefinitions="143,*">
++              <Label Content="ハンマリング"/>
++              <ToggleSwitch Grid.Column="1" IsChecked="{Binding HammerEnabled, Mode=OneWay}"
++                OnContent="{DynamicResource button.on}" OffContent="{DynamicResource button.off}"
++                Tag="hammer" Click="TechniqueClicked"/>
++            </Grid>
++            <StackPanel IsVisible="{Binding HammerEnabled}">
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="音程差 (cent)"/>
++                <TextBox Grid.Column="2" Text="{Binding HammerDepth, Mode=OneWay}" Tag="Technique:HammerDepth"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding HammerDepth, Mode=OneWay}"
++                  Minimum="0" Maximum="1200" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:HammerDepth"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="保持 (ms)"/>
++                <TextBox Grid.Column="2" Text="{Binding HammerLength, Mode=OneWay}" Tag="Technique:HammerLength"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding HammerLength, Mode=OneWay}"
++                  Minimum="1" Maximum="2000" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:HammerLength"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="立上り (ms)"/>
++                <TextBox Grid.Column="2" Text="{Binding HammerRise, Mode=OneWay}" Tag="Technique:HammerRise"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding HammerRise, Mode=OneWay}"
++                  Minimum="1" Maximum="500" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:HammerRise"/>
++              </Grid>
++            </StackPanel>
++            <Grid ColumnDefinitions="143,*">
++              <Label Content="プリング"/>
++              <ToggleSwitch Grid.Column="1" IsChecked="{Binding PullEnabled, Mode=OneWay}"
++                OnContent="{DynamicResource button.on}" OffContent="{DynamicResource button.off}"
++                Tag="pull" Click="TechniqueClicked"/>
++            </Grid>
++            <StackPanel IsVisible="{Binding PullEnabled}">
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="下げ幅 (cent)"/>
++                <TextBox Grid.Column="2" Text="{Binding PullDepth, Mode=OneWay}" Tag="Technique:PullDepth"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding PullDepth, Mode=OneWay}"
++                  Minimum="0" Maximum="1200" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:PullDepth"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="保持 (ms)"/>
++                <TextBox Grid.Column="2" Text="{Binding PullLength, Mode=OneWay}" Tag="Technique:PullLength"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding PullLength, Mode=OneWay}"
++                  Minimum="1" Maximum="2000" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:PullLength"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="下降 (ms)"/>
++                <TextBox Grid.Column="2" Text="{Binding PullDrop, Mode=OneWay}" Tag="Technique:PullDrop"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding PullDrop, Mode=OneWay}"
++                  Minimum="1" Maximum="500" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:PullDrop"/>
++              </Grid>
++            </StackPanel>
++            <Grid ColumnDefinitions="143,*">
++              <Label Content="オーバーシュート"/>
++              <ToggleSwitch Grid.Column="1" IsChecked="{Binding OvershootEnabled, Mode=OneWay}"
++                OnContent="{DynamicResource button.on}" OffContent="{DynamicResource button.off}"
++                Tag="overshoot" Click="TechniqueClicked"/>
++            </Grid>
++            <StackPanel IsVisible="{Binding OvershootEnabled}">
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="音程差 (cent)"/>
++                <TextBox Grid.Column="2" Text="{Binding OvershootDepth, Mode=OneWay}" Tag="Technique:OvershootDepth"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding OvershootDepth, Mode=OneWay}"
++                  Minimum="0" Maximum="1200" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:OvershootDepth"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="長さ (ms)"/>
++                <TextBox Grid.Column="2" Text="{Binding OvershootLength, Mode=OneWay}" Tag="Technique:OvershootLength"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding OvershootLength, Mode=OneWay}"
++                  Minimum="1" Maximum="2000" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:OvershootLength"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="カーブ"/>
++                <ComboBox Grid.Column="2" Grid.ColumnSpan="3" SelectedIndex="{Binding OvershootCurve, Mode=TwoWay}"
++                  Tag="Technique:OvershootCurve" Focusable="True" HorizontalAlignment="Stretch">
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easeinout}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.linear}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easein}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easeout}"/>
++                </ComboBox>
++              </Grid>
++            </StackPanel>
++            <Grid ColumnDefinitions="143,*">
++              <Label Content="ヒーカップ"/>
++              <ToggleSwitch Grid.Column="1" IsChecked="{Binding RiseEnabled, Mode=OneWay}"
++                OnContent="{DynamicResource button.on}" OffContent="{DynamicResource button.off}"
++                Tag="rise" Click="TechniqueClicked"/>
++            </Grid>
++            <StackPanel IsVisible="{Binding RiseEnabled}">
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="音程差 (cent)"/>
++                <TextBox Grid.Column="2" Text="{Binding RiseDepth, Mode=OneWay}" Tag="Technique:RiseDepth"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding RiseDepth, Mode=OneWay}"
++                  Minimum="0" Maximum="1200" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:RiseDepth"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="長さ (ms)"/>
++                <TextBox Grid.Column="2" Text="{Binding RiseLength, Mode=OneWay}" Tag="Technique:RiseLength"/>
++                <Slider Grid.Column="4" Classes="fader" Value="{Binding RiseLength, Mode=OneWay}"
++                  Minimum="1" Maximum="2000" TickFrequency="1" IsSnapToTickEnabled="True" KeyUp="TechniqueSliderKeyUp" Tag="Technique:RiseLength"/>
++              </Grid>
++              <Grid ColumnDefinitions="130,20,50,20,*">
++                <Label Content="カーブ"/>
++                <ComboBox Grid.Column="2" Grid.ColumnSpan="3" SelectedIndex="{Binding RiseCurve, Mode=TwoWay}"
++                  Tag="Technique:RiseCurve" Focusable="True" HorizontalAlignment="Stretch">
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easeinout}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.linear}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easein}"/>
++                  <ComboBoxItem Content="{DynamicResource context.pitch.easeout}"/>
++                </ComboBox>
++              </Grid>
++            </StackPanel>
++          </StackPanel>
++        </Expander>
++
+         <Expander Header="{DynamicResource notedefaults.vibrato}" HorizontalAlignment="Stretch" Margin="0,2,4,2">
+           <StackPanel IsEnabled="{Binding IsNoteSelected}">
+             <ToggleSwitch IsChecked="{Binding VibratoEnable, Mode=OneWay}" OnContent="{DynamicResource button.on}" OffContent="{DynamicResource button.off}"
+--- /dev/null
++++ b/OpenUtau.Core/Ustx/VocalTechniques.cs
+@@ -0,0 +1,243 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using OpenUtau.Core.Util;
++
++namespace OpenUtau.Core.Ustx {
++    public class VocalTechniqueState {
++        public List<PitchPoint> original = new();
++        public List<PitchPoint> applied = new();
++        public bool originalSnapFirst;
++        public bool scoop;
++        public bool fall;
++        public bool hammer;
++        public bool pull;
++        public bool overshoot;
++        public bool rise;
++        public float scoopDepth = 150, scoopLength = 140, scoopCurve = 0;
++        public float fallDepth = 200, fallLength = 180, fallCurve = 0;
++        public float hammerDepth = 100, hammerLength = 180, hammerRise = 20;
++        public float pullDepth = 100, pullLength = 180, pullDrop = 20;
++        public float overshootDepth = 35, overshootLength = 100, overshootCurve = 0;
++        public float riseDepth = 100, riseLength = 120, riseCurve = 0;
++
++        public VocalTechniqueState Clone() => new() {
++            original = original.Select(p => p.Clone()).ToList(),
++            applied = applied.Select(p => p.Clone()).ToList(),
++            originalSnapFirst = originalSnapFirst,
++            scoop = scoop, fall = fall, hammer = hammer, pull = pull,
++            overshoot = overshoot, rise = rise,
++            scoopDepth = scoopDepth, scoopLength = scoopLength, scoopCurve = scoopCurve,
++            fallDepth = fallDepth, fallLength = fallLength, fallCurve = fallCurve,
++            hammerDepth = hammerDepth, hammerLength = hammerLength, hammerRise = hammerRise,
++            pullDepth = pullDepth, pullLength = pullLength, pullDrop = pullDrop,
++            overshootDepth = overshootDepth, overshootLength = overshootLength, overshootCurve = overshootCurve,
++            riseDepth = riseDepth, riseLength = riseLength, riseCurve = riseCurve,
++        };
++    }
++
++    public static class VocalTechniques {
++        // Pitch points use tenths of a semitone; times below are milliseconds.
++        private static bool Matches(UPitch pitch) => pitch.techniques is { } state &&
++            pitch.snapFirst == state.originalSnapFirst && pitch.data.Count == state.applied.Count &&
++            pitch.data.Zip(state.applied).Select((pair, index) =>
++                pair.First.X == pair.Second.X &&
++                // UNote.Validate owns the snapped first point's Y, including during playback.
++                (pair.First.Y == pair.Second.Y || index == 0 && pitch.snapFirst) &&
++                pair.First.shape == pair.Second.shape).All(matches => matches);
++
++        public static bool IsActive(UPitch pitch) => pitch.techniques != null &&
++            (pitch.techniques!.scoop || pitch.techniques.fall || pitch.techniques.hammer || pitch.techniques.pull ||
++                pitch.techniques.overshoot || pitch.techniques.rise);
++
++        public static bool IsEnabled(UPitch pitch, string name) {
++            if (pitch.techniques == null) { return false; }
++            return name switch {
++                "scoop" => pitch.techniques!.scoop,
++                "fall" => pitch.techniques!.fall,
++                "hammer" => pitch.techniques!.hammer,
++                "pull" => pitch.techniques!.pull,
++                "overshoot" => pitch.techniques!.overshoot,
++                "rise" => pitch.techniques!.rise,
++                _ => false,
++            };
++        }
++
++        public static float Parameter(UPitch pitch, string key) {
++            var s = pitch.techniques ?? new VocalTechniqueState();
++            return key switch {
++                "ScoopDepth" => s.scoopDepth, "ScoopLength" => s.scoopLength, "ScoopCurve" => s.scoopCurve,
++                "FallDepth" => s.fallDepth, "FallLength" => s.fallLength, "FallCurve" => s.fallCurve,
++                "HammerDepth" => s.hammerDepth, "HammerLength" => s.hammerLength, "HammerRise" => s.hammerRise,
++                "PullDepth" => s.pullDepth, "PullLength" => s.pullLength, "PullDrop" => s.pullDrop,
++                "OvershootDepth" => s.overshootDepth, "OvershootLength" => s.overshootLength, "OvershootCurve" => s.overshootCurve,
++                "RiseDepth" => s.riseDepth, "RiseLength" => s.riseLength, "RiseCurve" => s.riseCurve,
++                _ => throw new ArgumentException("Unknown parameter", nameof(key)),
++            };
++        }
++
++        public static UPitch Adjust(UPitch pitch, double durationMs, string key, float value) {
++            string name = key.StartsWith("Scoop") ? "scoop" : key.StartsWith("Fall") ? "fall" :
++                key.StartsWith("Hammer") ? "hammer" : key.StartsWith("Pull") ? "pull" : key.StartsWith("Overshoot") ? "overshoot" :
++                key.StartsWith("Rise") ? "rise" : throw new ArgumentException("Unknown parameter", nameof(key));
++            if (!IsEnabled(pitch, name) || !float.IsFinite(value)) { return pitch.Clone(); }
++            var copy = pitch.Clone();
++            var s = copy.techniques!;
++            float depth = Math.Clamp(value, 0, 1200);
++            float length = Math.Clamp(value, 1, 2000);
++            float curve = Math.Clamp((float)Math.Round(value), 0, 3);
++            switch (key) {
++                case "ScoopDepth": s.scoopDepth = depth; break;
++                case "ScoopLength": s.scoopLength = length; break;
++                case "ScoopCurve": s.scoopCurve = curve; break;
++                case "FallDepth": s.fallDepth = depth; break;
++                case "FallLength": s.fallLength = length; break;
++                case "FallCurve": s.fallCurve = curve; break;
++                case "HammerDepth": s.hammerDepth = depth; break;
++                case "HammerLength": s.hammerLength = length; break;
++                case "HammerRise": s.hammerRise = Math.Clamp(value, 1, 500); break;
++                case "PullDepth": s.pullDepth = depth; break;
++                case "PullLength": s.pullLength = length; break;
++                case "PullDrop": s.pullDrop = Math.Clamp(value, 1, 500); break;
++                case "OvershootDepth": s.overshootDepth = depth; break;
++                case "OvershootLength": s.overshootLength = length; break;
++                case "OvershootCurve": s.overshootCurve = curve; break;
++                case "RiseDepth": s.riseDepth = depth; break;
++                case "RiseLength": s.riseLength = length; break;
++                case "RiseCurve": s.riseCurve = curve; break;
++                default: throw new ArgumentException("Unknown parameter", nameof(key));
++            }
++            return Set(copy, durationMs, name, true);
++        }
++
++        private static void PreserveBaselineEdits(UPitch pitch, VocalTechniqueState state) {
++            // Edited generated points belong to the effect; never bake them into its baseline.
++            for (int i = 0; i < state.original.Count; i++) {
++                var original = state.original[i];
++                int index = i == 0 ? 0 : state.applied.FindIndex(p =>
++                    p.X == original.X && p.Y == original.Y && p.shape == original.shape);
++                if (index < 0 || index >= state.applied.Count) { continue; }
++                var applied = state.applied[index];
++                var current = pitch.data.Count == state.applied.Count ? pitch.data[index] :
++                    pitch.data.FirstOrDefault(p => p.X == applied.X);
++                if (current == null) { continue; }
++                if (current.X != applied.X) { original.X = current.X; }
++                if (current.Y != applied.Y) { original.Y = current.Y; }
++                if (current.shape != applied.shape) { original.shape = current.shape; }
++            }
++            if (pitch.data.Count > state.applied.Count) {
++                state.original.AddRange(pitch.data.Where(p => !state.applied.Any(a => a.X == p.X) &&
++                    !state.original.Any(o => o.X == p.X))
++                    .Select(p => p.Clone()));
++            }
++            state.original = state.original.OrderBy(p => p.X).ToList();
++            state.originalSnapFirst = pitch.snapFirst;
++        }
++
++        public static UPitch Set(UPitch pitch, double durationMs, string name, bool enabled) {
++            if (name != "scoop" && name != "fall" && name != "hammer" && name != "pull" && name != "overshoot" && name != "rise") {
++                throw new ArgumentException("Unknown vocal technique", nameof(name));
++            }
++            var state = pitch.techniques?.Clone() ?? new VocalTechniqueState();
++            if (!IsActive(pitch) && !Matches(pitch)) {
++                state.original = pitch.data.Select(p => p.Clone()).ToList();
++                state.originalSnapFirst = pitch.snapFirst;
++            } else if (!Matches(pitch)) {
++                PreserveBaselineEdits(pitch, state);
++            }
++            if (state.original.Count == 0) { state.original.Add(new(-40, 0)); }
++            if (state.original.Count == 1) { state.original.Add(new(state.original[0].X + 80, 0)); }
++            if (pitch.snapFirst && pitch.data.Count > 0 && state.original.Count > 0) {
++                state.original[0].Y = pitch.data[0].Y;
++            }
++            switch (name) {
++                case "scoop": state.scoop = enabled; if (enabled) { state.pull = false; } break;
++                case "fall": state.fall = enabled; if (enabled) { state.rise = false; } break;
++                case "hammer": state.hammer = enabled; if (enabled) { state.pull = false; } break;
++                case "pull": state.pull = enabled; if (enabled) { state.scoop = state.hammer = false; } break;
++                case "overshoot": state.overshoot = enabled; break;
++                case "rise": state.rise = enabled; if (enabled) { state.fall = false; } break;
++            }
++            if (!state.scoop && !state.fall && !state.hammer && !state.pull && !state.overshoot && !state.rise) {
++                state.applied = state.original.Select(p => p.Clone()).ToList();
++                return new UPitch { data = state.original.Select(p => p.Clone()).ToList(),
++                    snapFirst = state.originalSnapFirst, techniques = state };
++            }
++            float duration = (float)Math.Max(1, double.IsFinite(durationMs) ? durationMs : 1);
++            var points = state.original.Select(p => p.Clone()).ToList();
++            if (points.Count < 2) {
++                points = new() { new(-40, 0), new(40, 0) };
++            }
++            PitchPointShape Shape(float value) => (int)value switch {
++                1 => PitchPointShape.l, 2 => PitchPointShape.i, 3 => PitchPointShape.o,
++                _ => PitchPointShape.io,
++            };
++            // Edit the native entry transition, preserving later hand-authored points.
++            bool hasEntry = state.scoop || state.hammer || state.pull;
++            bool stepped = state.hammer || state.pull;
++            if (hasEntry) {
++                float start = Math.Min(0, points[0].X);
++                float end = Math.Min(duration * (state.overshoot ? .3f : .5f), start + Math.Max(1,
++                    state.pull ? state.pullLength + state.pullDrop :
++                    state.hammer ? state.hammerLength + state.hammerRise : state.scoopLength));
++                end = Math.Max(start + .1f, end);
++                float target = points[1].Y;
++                float depth = state.pull ? -state.pullDepth :
++                    (state.scoop ? state.scoopDepth : 0) + (state.hammer ? state.hammerDepth : 0);
++                var entry = new List<PitchPoint>();
++                entry.Add(new(start, points[0].Y, Shape(state.scoopCurve)));
++                float dip = start + (end - start) * .4f;
++                if (stepped) { dip = Math.Min(start + (end - start) * .2f, 0); }
++                dip = Math.Max(start + .001f, dip);
++                entry.Add(new(dip, target - depth / 10, stepped ? PitchPointShape.l : Shape(state.scoopCurve)));
++                if (stepped) {
++                    float transition = state.pull ? state.pullDrop : state.hammerRise;
++                    float step = Math.Max(start + .01f, end - Math.Min(transition, (end - start) * .5f));
++                    entry.Add(new(step, target + (state.pull ? state.pullDepth : -state.hammerDepth) / 10, PitchPointShape.l));
++                }
++                entry.Add(new(end, target, points[1].shape));
++                points = entry.Concat(points.Skip(2).Where(p => p.X > end)).ToList();
++            }
++            float entryEnd = hasEntry ? points[stepped ? 3 : 2].X : 0;
++            float At(List<PitchPoint> data, float x) {
++                for (int i = 1; i < data.Count; i++) {
++                    if (x <= data[i].X) {
++                        return (float)MusicMath.InterpolateShape(data[i - 1].X, data[i].X,
++                            data[i - 1].Y, data[i].Y, Math.Max(data[i - 1].X, x), data[i - 1].shape);
++                    }
++                }
++                return data[^1].Y;
++            }
++            if (state.overshoot && points[0].X < duration * .5f - .001f) {
++                float start = hasEntry ? entryEnd : Math.Max(0, Math.Min(points[1].X, duration * .3f));
++                start = Math.Max(points[0].X, start);
++                float end = Math.Min(duration * .5f, start + state.overshootLength);
++                float peak = start + (end - start) * .4f;
++                float baseline = At(points, start);
++                float target = hasEntry ? baseline : points[1].Y;
++                var before = points.Where(p => p.X < start).ToList();
++                // Keep the snapped connection point even when the hump begins at zero.
++                if (before.Count == 0) { before.Add(points[0].Clone()); start = points[0].X; }
++                if (before[^1].X < start) { before.Add(new(start, baseline, Shape(state.overshootCurve))); }
++                else { before[^1].shape = Shape(state.overshootCurve); }
++                before.Add(new(peak, target + state.overshootDepth / 10, Shape(state.overshootCurve)));
++                before.Add(new(end, target, points.LastOrDefault(p => p.X <= end)?.shape ?? PitchPointShape.io));
++                points = before.Concat(points.Where(p => p.X > end)).ToList();
++                entryEnd = end;
++            }
++            if (state.fall || state.rise) {
++                float length = state.rise ? state.riseLength : state.fallLength;
++                // Leave a stable pitched region between entry expression and the release.
++                float start = Math.Max(entryEnd + duration * .2f, duration - Math.Min(length, duration * .3f));
++                start = Math.Min(start, duration - .01f);
++                float baseline = At(points, start);
++                points = points.Where(p => p.X < start).ToList();
++                points.Add(new(start, baseline, Shape(state.rise ? state.riseCurve : state.fallCurve)));
++                points.Add(new(duration, baseline + (state.rise ? state.riseDepth : -state.fallDepth) / 10, PitchPointShape.l));
++            }
++            var result = new UPitch { snapFirst = state.originalSnapFirst, data = points, techniques = state };
++            state.applied = result.data.Select(p => p.Clone()).ToList();
++            return result;
++        }
++    }
++}
+--- /dev/null
++++ b/OpenUtau.Test/Core/Util/VocalTechniquesTest.cs
+@@ -0,0 +1,417 @@
++using System;
++using System.Linq;
++using OpenUtau.Core.Ustx;
++using Xunit;
++
++namespace OpenUtau.Core.Util {
++    public class VocalTechniquesTest {
++        private UPitch Original() => new() {
++            snapFirst = true,
++            data = new() { new(-40, 2), new(40, 0), new(300, 3) },
++        };
++        private static void Equal(UPitch a, UPitch b) {
++            Assert.Equal(a.snapFirst, b.snapFirst);
++            Assert.Equal(a.data.Select(p => (p.X, p.Y, p.shape)), b.data.Select(p => (p.X, p.Y, p.shape)));
++        }
++        [Theory]
++        [InlineData("scoop")]
++        [InlineData("fall")]
++        [InlineData("hammer")]
++        [InlineData("pull")]
++        [InlineData("overshoot")]
++        [InlineData("rise")]
++        public void ToggleRestoresOriginalAndPersists(string name) {
++            var original = Original();
++            var on = VocalTechniques.Set(original, 600, name, true);
++            Assert.True(VocalTechniques.IsEnabled(on, name));
++            Assert.Equal(original.data[0].Y, on.data[0].Y);
++            Assert.Equal(original.snapFirst, on.snapFirst);
++            var restored = Yaml.DefaultDeserializer.Deserialize<UPitch>(Yaml.DefaultSerializer.Serialize(on));
++            Assert.True(VocalTechniques.IsEnabled(restored, name));
++            Equal(original, VocalTechniques.Set(restored, 600, name, false));
++            Equal(original, Original());
++        }
++        [Theory]
++        [InlineData("scoop", "ScoopDepth")]
++        [InlineData("fall", "FallDepth")]
++        [InlineData("hammer", "HammerDepth")]
++        [InlineData("pull", "PullDepth")]
++        [InlineData("overshoot", "OvershootDepth")]
++        [InlineData("rise", "RiseDepth")]
++        public void ValidationKeepsTechniqueAndAdjustments(string name, string key) {
++            var project = new UProject();
++            var track = new UTrack();
++            var part = new UVoicePart();
++            var previous = UNote.Create();
++            previous.tone = 64; previous.duration = 480;
++            var note = UNote.Create();
++            note.tone = 60; note.position = 480; note.duration = 480; note.Prev = previous;
++            note.pitch = VocalTechniques.Adjust(
++                VocalTechniques.Set(Original(), 500, name, true), 500, key, 237);
++            for (int i = 0; i < 3; i++) {
++                previous.tone += 1;
++                note.Validate(new ValidateOptions(), project, track, part);
++                Assert.Equal((previous.tone - note.tone) * 10, note.pitch.data[0].Y);
++                Assert.True(VocalTechniques.IsEnabled(note.pitch, name));
++                Assert.True(VocalTechniques.IsActive(note.pitch));
++                Assert.Equal(237, VocalTechniques.Parameter(note.pitch, key));
++                note.pitch = Yaml.DefaultDeserializer.Deserialize<UPitch>(Yaml.DefaultSerializer.Serialize(note.pitch));
++                Assert.True(VocalTechniques.IsEnabled(note.pitch, name));
++                note.pitch = VocalTechniques.Adjust(note.pitch, 500, key, 237);
++                Assert.Equal((previous.tone - note.tone) * 10, note.pitch.data[0].Y);
++            }
++            var restored = VocalTechniques.Set(note.pitch, 500, name, false);
++            Assert.False(VocalTechniques.IsActive(restored));
++            Assert.Equal(note.pitch.data[0].Y, restored.data[0].Y);
++            Assert.Equal(Original().data.Skip(1).Select(p => (p.X, p.Y, p.shape)),
++                restored.data.Skip(1).Select(p => (p.X, p.Y, p.shape)));
++        }
++
++        [Theory]
++        [InlineData(0)] [InlineData(1)] [InlineData(2)]
++        public void PlaybackPhraseBuildKeepsCombinedTechniques(int index) {
++            var (project, track, part) = Pipeline.PhraseSourceHashTest.BuildFixture();
++            var note = part.notes.ElementAt(index);
++            note.pitch = VocalTechniques.Set(note.pitch, note.DurationMs, "pull", true);
++            note.pitch = VocalTechniques.Set(note.pitch, note.DurationMs, "overshoot", true);
++            note.pitch = VocalTechniques.Set(note.pitch, note.DurationMs, "fall", true);
++            for (int i = 0; i < 3; i++) {
++                note.Validate(new ValidateOptions(), project, track, part);
++                var before = Yaml.DefaultSerializer.Serialize(note.pitch);
++                var first = Render.RenderPhrase.FromPart(project, track, part);
++                var second = Render.RenderPhrase.FromPart(project, track, part);
++                Assert.NotEmpty(first);
++                Assert.Equal(first.Select(p => p.hash), second.Select(p => p.hash));
++                Assert.Equal(first[0].pitches, second[0].pitches);
++                Assert.Equal(before, Yaml.DefaultSerializer.Serialize(note.pitch));
++                Assert.True(VocalTechniques.IsEnabled(note.pitch, "pull"));
++                Assert.True(VocalTechniques.IsEnabled(note.pitch, "overshoot"));
++                Assert.True(VocalTechniques.IsEnabled(note.pitch, "fall"));
++            }
++            var baseline = note.pitch.techniques!.original.Select(p => p.Clone()).ToList();
++            note.pitch.data[1].Y += 3;
++            foreach (var name in new[] { "pull", "overshoot", "fall" }) {
++                note.pitch = VocalTechniques.Set(note.pitch, note.DurationMs, name, false);
++            }
++            note.Validate(new ValidateOptions(), project, track, part);
++            var disabled = Render.RenderPhrase.FromPart(project, track, part);
++            note.pitch = new UPitch { data = baseline };
++            note.Validate(new ValidateOptions(), project, track, part);
++            var expected = Render.RenderPhrase.FromPart(project, track, part);
++            Assert.Equal(expected.Select(p => p.hash), disabled.Select(p => p.hash));
++            Assert.Equal(expected[0].pitches, disabled[0].pitches);
++        }
++
++        [Theory]
++        [InlineData(true, 0, "x")]
++        [InlineData(true, 0, "shape")]
++        [InlineData(true, 1, "y")]
++        [InlineData(false, 0, "y")]
++        public void EditedTechniqueRemainsEnabledUntilExplicitlyDisabled(bool snap, int index, string field) {
++            var original = Original(); original.snapFirst = snap;
++            var pitch = VocalTechniques.Set(original, 600, "hammer", true);
++            if (field == "x") { pitch.data[index].X += 1; }
++            else if (field == "y") { pitch.data[index].Y += 1; }
++            else { pitch.data[index].shape = PitchPointShape.l; }
++            Assert.True(VocalTechniques.IsEnabled(pitch, "hammer"));
++            var off = VocalTechniques.Set(pitch, 600, "hammer", false);
++            Assert.False(VocalTechniques.IsActive(off));
++            Assert.Equal(original.data.Count, off.data.Count);
++            Assert.DoesNotContain(off.data, p => p.Y == -10);
++        }
++
++        [Fact]
++        public void CombinesAndDisablesIndependentlyWithoutAccumulation() {
++            var original = Original();
++            var a = VocalTechniques.Set(original, 600, "scoop", true);
++            var b = VocalTechniques.Set(a, 600, "fall", true);
++            var c = VocalTechniques.Set(b, 600, "hammer", true);
++            Assert.True(VocalTechniques.IsEnabled(c, "scoop"));
++            Assert.True(VocalTechniques.IsEnabled(c, "fall"));
++            var d = VocalTechniques.Set(c, 600, "hammer", false);
++            Equal(b, d);
++            Equal(c, VocalTechniques.Set(c, 600, "hammer", true));
++            Equal(original, VocalTechniques.Set(VocalTechniques.Set(d, 600, "fall", false), 600, "scoop", false));
++        }
++        [Theory]
++        [InlineData("scoop")]
++        [InlineData("fall")]
++        [InlineData("hammer")]
++        [InlineData("pull")]
++        [InlineData("overshoot")]
++        [InlineData("rise")]
++        public void EditedGeneratedPointCanBeDisabledWithoutBakingInTheTechnique(string name) {
++            var original = new UPitch { data = new() { new(-40, 0), new(40, 0) } };
++            var pitch = VocalTechniques.Set(original, 600, name, true);
++            pitch.data.First(p => !original.data.Any(o => o.X == p.X && o.Y == p.Y && o.shape == p.shape)).Y += 3;
++            Assert.True(VocalTechniques.IsEnabled(pitch, name));
++            pitch = Yaml.DefaultDeserializer.Deserialize<UPitch>(Yaml.DefaultSerializer.Serialize(pitch));
++            var off = VocalTechniques.Set(pitch, 600, name, false);
++            Equal(original, off);
++            var note = UNote.Create(); note.pitch = pitch;
++            var cmd = new SetPitchPointsCommand(new UVoicePart(), note, off);
++            cmd.Execute(); Equal(original, note.pitch);
++            cmd.Unexecute(); Equal(pitch, note.pitch);
++            Assert.True(VocalTechniques.IsEnabled(note.pitch, name));
++            cmd.Execute(); Equal(original, note.pitch);
++        }
++
++        [Theory]
++        [InlineData(0)] [InlineData(1)]
++        public void DisablingAnIncompleteOriginalPitchKeepsAValidConnection(int count) {
++            foreach (var name in new[] { "scoop", "fall", "hammer", "pull", "overshoot", "rise" }) {
++                var note = UNote.Create();
++                note.pitch = new UPitch();
++                if (count == 1) { note.pitch.data.Add(new(-40, 0)); }
++                note.pitch = VocalTechniques.Set(note.pitch, 600, name, true);
++                note.pitch = VocalTechniques.Set(note.pitch, 600, name, false);
++                Assert.Equal(2, note.pitch.data.Count);
++                note.Validate(new ValidateOptions(), new UProject(), new UTrack(), new UVoicePart());
++                Assert.False(VocalTechniques.IsActive(note.pitch));
++            }
++        }
++
++        [Fact]
++        public void DisablingPreservesEditsToBaselinePointsAndNewManualPoints() {
++            var original = Original();
++            var pitch = VocalTechniques.Set(original, 600, "scoop", true);
++            pitch.data.Last().Y += 3;
++            pitch.data.Add(new(450, 7));
++            var off = VocalTechniques.Set(pitch, 600, "scoop", false);
++            var expected = original.Clone();
++            expected.data.Last().Y += 3;
++            expected.data.Add(new(450, 7));
++            Equal(expected, off);
++        }
++
++        [Fact]
++        public void DisablingOneEditedTechniqueKeepsTheOtherAndItsSettings() {
++            var original = Original();
++            var pitch = VocalTechniques.Set(original, 600, "pull", true);
++            pitch = VocalTechniques.Set(pitch, 600, "fall", true);
++            pitch.data[1].Y += 4;
++            pitch = VocalTechniques.Set(pitch, 600, "pull", false);
++            Equal(VocalTechniques.Set(original, 600, "fall", true), pitch);
++            Assert.True(VocalTechniques.IsEnabled(pitch, "fall"));
++            Equal(original, VocalTechniques.Set(pitch, 600, "fall", false));
++        }
++
++        [Fact]
++        public void CloneAndUndoDoNotShareTechniqueState() {
++            var part = new UVoicePart();
++            var note = UNote.Create(); note.pitch = Original();
++            var original = note.pitch.Clone();
++            var command = new SetPitchPointsCommand(part, note, VocalTechniques.Set(note.pitch, 600, "hammer", true));
++            command.Execute();
++            var clone = note.Clone();
++            clone.pitch.techniques!.original[0].Y = 999;
++            Assert.NotEqual(999, note.pitch.techniques!.original[0].Y);
++            command.Unexecute(); Equal(original, note.pitch);
++            command.Execute(); Assert.True(VocalTechniques.IsEnabled(note.pitch, "hammer"));
++        }
++        [Theory]
++        [InlineData(1)] [InlineData(20)] [InlineData(600)] [InlineData(60000)]
++        public void EnvelopesAreFiniteAndOrdered(double duration) {
++            var pitch = new UPitch { data = new() { new(-40, 0), new(40, 0) } };
++            foreach (var name in new[] { "scoop", "fall", "hammer" }) {
++                pitch = VocalTechniques.Set(pitch, duration, name, true);
++            }
++            Assert.All(pitch.data, p => Assert.True(float.IsFinite(p.X) && float.IsFinite(p.Y)));
++            Assert.True(pitch.data.Zip(pitch.data.Skip(1)).All(p => p.First.X < p.Second.X));
++            Assert.True(pitch.data.Count <= 6);
++        }
++        [Theory]
++        [InlineData("scoop", "ScoopDepth", 350)]
++        [InlineData("scoop", "ScoopLength", 250)]
++        [InlineData("scoop", "ScoopCurve", 3)]
++        [InlineData("fall", "FallDepth", 400)]
++        [InlineData("fall", "FallLength", 300)]
++        [InlineData("fall", "FallCurve", 2)]
++        [InlineData("hammer", "HammerDepth", 250)]
++        [InlineData("hammer", "HammerLength", 300)]
++        [InlineData("hammer", "HammerRise", 100)]
++        [InlineData("pull", "PullDepth", 250)]
++        [InlineData("pull", "PullLength", 300)]
++        [InlineData("pull", "PullDrop", 100)]
++        [InlineData("overshoot", "OvershootDepth", 75)]
++        [InlineData("overshoot", "OvershootLength", 150)]
++        [InlineData("overshoot", "OvershootCurve", 2)]
++        [InlineData("rise", "RiseDepth", 200)]
++        [InlineData("rise", "RiseLength", 200)]
++        [InlineData("rise", "RiseCurve", 3)]
++        public void AdjustPersistsAndDoesNotAccumulate(string name, string key, float value) {
++            var original = Original();
++            var on = VocalTechniques.Set(original, 1200, name, true);
++            var adjusted = VocalTechniques.Adjust(on, 1200, key, value);
++            Assert.Equal(value, VocalTechniques.Parameter(adjusted, key));
++            Assert.NotEqual(on.data.Select(p => (p.X, p.Y, p.shape)), adjusted.data.Select(p => (p.X, p.Y, p.shape)));
++            Equal(adjusted, VocalTechniques.Adjust(adjusted, 1200, key, value));
++            var loaded = Yaml.DefaultDeserializer.Deserialize<UPitch>(Yaml.DefaultSerializer.Serialize(adjusted));
++            Equal(adjusted, loaded);
++            Assert.Equal(value, VocalTechniques.Parameter(loaded, key));
++            var off = VocalTechniques.Set(loaded, 1200, name, false);
++            Equal(original, off);
++            Equal(adjusted, VocalTechniques.Set(off, 1200, name, true));
++            Assert.Equal(value, VocalTechniques.Parameter(off, key));
++            var note = UNote.Create(); note.pitch = on;
++            var command = new SetPitchPointsCommand(new UVoicePart(), note, adjusted);
++            command.Execute(); Equal(adjusted, note.pitch);
++            command.Unexecute(); Equal(on, note.pitch);
++        }
++
++        [Fact]
++        public void AdjustmentClampsAndPreservesOtherTechniques() {
++            var pitch = VocalTechniques.Set(VocalTechniques.Set(Original(), 20, "scoop", true), 20, "fall", true);
++            Equal(pitch, VocalTechniques.Adjust(pitch, 20, "ScoopDepth", float.NaN));
++            pitch = VocalTechniques.Adjust(pitch, 20, "ScoopDepth", 9999);
++            Assert.Equal(1200, VocalTechniques.Parameter(pitch, "ScoopDepth"));
++            Assert.True(VocalTechniques.IsEnabled(pitch, "fall"));
++            Assert.All(pitch.data, p => Assert.True(float.IsFinite(p.X) && float.IsFinite(p.Y)));
++        }
++
++        [Fact]
++        public void HammeringHoldsThenStepsUpAndFallDropsAtTail() {
++            var pitch = new UPitch { data = new() { new(0, 0), new(600, 0) } };
++            var hammer = VocalTechniques.Set(pitch, 600, "hammer", true);
++            Assert.Equal(4, hammer.data.Count);
++            Assert.Equal(0, hammer.data[0].Y);
++            Assert.Equal(-10, hammer.data[1].Y);
++            Assert.Equal(180, hammer.data[2].X);
++            Assert.Equal(0, hammer.data[3].Y);
++            Assert.Equal(200, hammer.data[3].X);
++            var fall = VocalTechniques.Set(pitch, 600, "fall", true);
++            Assert.Equal(0, fall.data.Single(p => p.X == 420).Y);
++            Assert.Equal(-20, fall.data.Single(p => p.X == 600).Y);
++        }
++
++        [Fact]
++        public void PullHoldsAboveTargetThenStepsDownWithoutChangingTheConnectionAnchor() {
++            var original = new UPitch { data = new() { new(0, 0), new(600, 0) } };
++            var pull = VocalTechniques.Set(original, 600, "pull", true);
++            Assert.True(VocalTechniques.IsActive(pull));
++            Assert.Equal(4, pull.data.Count);
++            Assert.Equal(0, pull.data[0].Y);
++            Assert.Equal(10, pull.data[1].Y);
++            Assert.Equal(10, pull.data[2].Y);
++            Assert.Equal(180, pull.data[2].X);
++            Assert.Equal(200, pull.data[3].X);
++            Assert.Equal(0, pull.data[3].Y);
++            Assert.Equal(PitchPointShape.l, pull.data[2].shape);
++            var connected = new UPitch { data = new() { new(-40, 10), new(40, 0), new(350, 3) } };
++            pull = VocalTechniques.Set(connected, 600, "pull", true);
++            Assert.Equal(10, pull.data[0].Y);
++            Assert.Equal(3, pull.data.Last().Y);
++            Equal(connected, VocalTechniques.Set(pull, 600, "pull", false));
++        }
++
++        [Theory]
++        [InlineData("scoop")]
++        [InlineData("hammer")]
++        public void OpposingEntryTechniquesSwitchWithoutLosingSettingsAndUndo(string name) {
++            var previous = VocalTechniques.Set(Original(), 600, name, true);
++            var pull = VocalTechniques.Set(previous, 600, "pull", true);
++            pull = VocalTechniques.Adjust(pull, 600, "PullDepth", 220);
++            Assert.False(VocalTechniques.IsEnabled(pull, name));
++            Assert.True(VocalTechniques.IsEnabled(pull, "pull"));
++            var back = VocalTechniques.Set(pull, 600, name, true);
++            Assert.False(VocalTechniques.IsEnabled(back, "pull"));
++            Equal(previous, back);
++            Assert.Equal(220, VocalTechniques.Parameter(back, "PullDepth"));
++            var note = UNote.Create(); note.pitch = pull;
++            var command = new SetPitchPointsCommand(new UVoicePart(), note, back);
++            command.Execute();
++            command.Unexecute();
++            Equal(pull, note.pitch);
++            Assert.True(VocalTechniques.IsEnabled(note.pitch, "pull"));
++            Assert.Equal(220, VocalTechniques.Parameter(note.pitch, "PullDepth"));
++        }
++
++        [Fact]
++        public void LegacyTechniqueStateLoadsWithPullDisabledAndIndependentDefaults() {
++            var legacy = Yaml.DefaultSerializer.Serialize(VocalTechniques.Set(Original(), 600, "hammer", true));
++            legacy = string.Join("\n", legacy.Split('\n').Where(line => !line.TrimStart().StartsWith("pull")));
++            var loaded = Yaml.DefaultDeserializer.Deserialize<UPitch>(legacy);
++            Assert.True(VocalTechniques.IsEnabled(loaded, "hammer"));
++            Assert.False(VocalTechniques.IsEnabled(loaded, "pull"));
++            Assert.Equal(100, VocalTechniques.Parameter(loaded, "PullDepth"));
++            var clone = loaded.Clone();
++            clone.techniques!.pullDepth = 999;
++            Assert.Equal(100, VocalTechniques.Parameter(loaded, "PullDepth"));
++        }
++
++        [Fact]
++        public void OvershootReturnsToPitchAndHiccupRisesAtRelease() {
++            var original = new UPitch { snapFirst = true, data = new() { new(-40, -20), new(40, 0) } };
++            var overshoot = VocalTechniques.Set(original, 600, "overshoot", true);
++            Assert.Equal(-20, overshoot.data[0].Y);
++            Assert.Equal(3.5f, overshoot.data.Max(p => p.Y));
++            Assert.Equal(0, overshoot.data[^1].Y);
++            Assert.Equal(140, overshoot.data[^1].X);
++            var rise = VocalTechniques.Set(original, 600, "rise", true);
++            Assert.Equal(10, rise.data[^1].Y);
++            Assert.Equal(480, rise.data[^2].X);
++            Assert.Equal(600, rise.data[^1].X);
++        }
++
++        [Fact]
++        public void TailDirectionsAreExclusiveAndUndoRestoresPreviousDirection() {
++            var fall = VocalTechniques.Set(Original(), 600, "fall", true);
++            fall = VocalTechniques.Adjust(fall, 600, "FallDepth", 300);
++            var rise = VocalTechniques.Set(fall, 600, "rise", true);
++            Assert.False(VocalTechniques.IsEnabled(rise, "fall"));
++            Assert.True(VocalTechniques.IsEnabled(rise, "rise"));
++            var note = UNote.Create(); note.pitch = fall;
++            var command = new SetPitchPointsCommand(new UVoicePart(), note, rise);
++            command.Execute(); command.Unexecute(); Equal(fall, note.pitch);
++            var back = VocalTechniques.Set(rise, 600, "fall", true);
++            Assert.False(VocalTechniques.IsEnabled(back, "rise"));
++            Equal(fall, back);
++            Equal(Original(), VocalTechniques.Set(VocalTechniques.Set(rise, 600, "rise", false), 600, "fall", false));
++        }
++
++        [Theory]
++        [InlineData(1)] [InlineData(20)] [InlineData(200)] [InlineData(600)] [InlineData(60000)]
++        public void AllCombinationsKeepFewOrderedPointsAndStableMiddle(double duration) {
++            string[] names = { "scoop", "fall", "hammer", "overshoot", "rise", "pull" };
++            for (int mask = 0; mask < 64; mask++) {
++                var original = new UPitch { snapFirst = true, data = new() { new(-40, -20), new(40, 0) } };
++                var pitch = original.Clone();
++                for (int i = 0; i < names.Length; i++) {
++                    if ((mask & (1 << i)) != 0) { pitch = VocalTechniques.Set(pitch, duration, names[i], true); }
++                }
++                Assert.All(pitch.data, p => Assert.True(float.IsFinite(p.X) && float.IsFinite(p.Y)));
++                Assert.True(pitch.data.Zip(pitch.data.Skip(1)).All(p => p.First.X < p.Second.X));
++                Assert.True(pitch.data.Count <= 8);
++                Assert.Equal(-20, pitch.data[0].Y);
++                Assert.True(pitch.snapFirst);
++                if (VocalTechniques.IsEnabled(pitch, "scoop") || VocalTechniques.IsEnabled(pitch, "hammer") || VocalTechniques.IsEnabled(pitch, "pull") || VocalTechniques.IsEnabled(pitch, "overshoot")) {
++                    Assert.Contains(pitch.data, p => p.Y == 0 && p.X <= duration * .5 + .001);
++                }
++                if (VocalTechniques.IsEnabled(pitch, "fall") || VocalTechniques.IsEnabled(pitch, "rise")) {
++                    Assert.True(pitch.data[^2].X >= duration * .7 - .001);
++                }
++                foreach (var name in names) { pitch = VocalTechniques.Set(pitch, duration, name, false); }
++                Equal(original, pitch);
++            }
++        }
++
++        [Fact]
++        public void TailStartsOnInterpolatedManualCurveRatherThanLastNodeValue() {
++            var original = new UPitch { data = new() { new(-40, 0), new(40, 0), new(600, 10, PitchPointShape.l) } };
++            original.data[1].shape = PitchPointShape.l;
++            var rise = VocalTechniques.Set(original, 600, "rise", true);
++            Assert.InRange(rise.data[^2].Y, 7.85f, 7.86f);
++            Assert.Equal(original.data[0].Y, rise.data[0].Y);
++        }
++
++        [Theory]
++        [InlineData(200)] [InlineData(400)]
++        public void OvershootKeepsPointsOrderedWithDelayedManualConnection(float start) {
++            var original = new UPitch { data = new() { new(start, -10), new(500, 0) } };
++            var pitch = VocalTechniques.Set(original, 600, "overshoot", true);
++            Assert.Equal(start, pitch.data[0].X);
++            Assert.True(pitch.data.Zip(pitch.data.Skip(1)).All(p => p.First.X < p.Second.X));
++            Equal(original, VocalTechniques.Set(pitch, 600, "overshoot", false));
++        }
++    }
++}
+--- a/OpenUtau/Controls/PianoRoll.axaml.cs
++++ b/OpenUtau/Controls/PianoRoll.axaml.cs
+@@ -1572,6 +1572,11 @@
+             }
+
+             if (RootWindow.FocusManager != null) {
++                if (RootWindow.FocusManager.GetFocusedElement() is Slider techniqueSlider &&
++                    techniqueSlider.Tag is string techniqueTag && techniqueTag.StartsWith("Technique:") &&
++                    args.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown) {
++                    return;
++                }
+                 if (RootWindow.FocusManager.GetFocusedElement() is TextBox focusedTextBox) {
+                     if (focusedTextBox.IsEnabled && focusedTextBox.IsEffectivelyVisible && focusedTextBox.IsFocused) {
+                         args.Handled = false;

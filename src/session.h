@@ -1,0 +1,391 @@
+#pragma once
+
+/*
+ * One plugin instance's whole bridge: the listener or macOS relay, the connection when
+ * there is one, the audio it has collected and the snapshot the audio thread plays.
+ *
+ * Thread rules, which are the reason this class exists at all:
+ *   - The worker thread owns the connection, the store and the layout. Nothing else touches
+ *     them, so none of them needs a lock.
+ *   - The audio thread calls Render() and NoteTransport(). Both are wait-free.
+ *   - Everything the host tells us on the main thread (sample rate, track index) arrives as an
+ *     atomic the worker picks up on its next round, rather than as a call into its state.
+ *
+ * A disconnect is deliberately not a reset: the audio OpenUtau already rendered stays, so the
+ * DAW can go on playing and mixing a project whose editor has been closed. Only a new layout
+ * replaces the old one, and it does so wholesale.
+ */
+
+#include "audio_store.h"
+#include "connection.h"
+#include "discovery.h"
+#include "socket.h"
+#include "timeline.h"
+
+#include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace bridge {
+
+/// The highest track index the protocol and the plugin's parameter can express. The
+/// picker clamps against this too: OpenUtau may report more tracks than fit, and a
+/// request beyond it would report a parameter value outside the declared 0-63 range.
+constexpr int kMaxTrackNo = 63;
+
+/// Maximum serialized state per AU instance.  This covers the complete, lossless stereo
+/// render cache for long songs and harmony parts.  The value is deliberately finite because
+/// state data is supplied by a host and must be bounded before allocation.
+constexpr size_t kPersistLimit = 1024u * 1024u * 1024u;
+
+/// Upper bound on total decoded stereo float32 PCM bytes when restoring a compressed
+/// snapshot (4 GiB = 536,870,912 stereo frames). Allows multi-track lossless compressed
+/// projects under the 1 GiB kPersistLimit to restore while blocking decompression bombs.
+constexpr size_t kMaxRestoredAudioBytes = 4ull * kPersistLimit;
+
+/// What an info window shows about one instance. Copied out wholesale by `UiCopy()` on the
+/// main thread; the numbers come from atomics, the strings from a mutex-guarded block.
+struct UiState {
+    bool connected = false;
+    int port = 0;
+    std::string projectName;
+    bool projectSaved = false;
+    /// v1.2: every track with its name and its singer/engine informational fields; the track
+    /// picker renders "N: name - singer / engine" out of these.
+    std::vector<TrackInfo> tracks;
+    int trackNo = 0;
+    bool hasTempo = false;
+    double tempo = 0.0;
+    bool playing = false;
+};
+
+class Session final : private ConnectionHandler {
+public:
+    /// Long enough that an idle instance costs nothing, short enough that Stop() is not felt as
+    /// a hang when a host unloads a plugin.
+    static constexpr int kPollMs = 50;
+#if defined(__APPLE__)
+    static constexpr int kRelayPort = 46783;
+#endif
+
+    Session() = default;
+
+    /// The discovery directory is injectable for the same reason Discovery's is: a test that
+    /// advertised itself in the real one would be found, and connected to, by a running OpenUtau.
+    explicit Session(std::filesystem::path discoveryDirectory)
+        : discovery_(std::move(discoveryDirectory)) {}
+
+    /// Listen on our own port and advertise it, instead of going through the relay.
+    ///
+    /// On macOS the relay is the only arrangement that works inside a host (see Start), because
+    /// AUHostingServiceXPC rewrites TMPDIR so a direct advertisement lands where OpenUtau never
+    /// looks. Callers that are not inside that sandbox - the test suite, and bridge-host, which
+    /// runs the session outside a DAW on purpose - opt out here and let OpenUtau dial the
+    /// advertised port directly.
+    void ListenDirectly() {
+#if defined(__APPLE__)
+        directListenerForTest_ = true;
+#endif
+    }
+
+    ~Session() override;
+
+    Session(const Session &) = delete;
+    Session &operator=(const Session &) = delete;
+
+    /// Main thread. Binds a port and advertises it before starting the worker. In a macOS AU
+    /// host that denies listen(), the worker instead connects to the installed local relay.
+    bool Start(std::function<void()> onStateChange = {});
+
+    /// Main thread. Idempotent, and safe to call on a session that never started.
+    void Stop();
+
+    bool IsRunning() const { return running_.load(); }
+
+    /// 0 until Start() succeeds.
+    int Port() const { return listener_.Port(); }
+
+    bool IsConnected() const { return connected_.load(); }
+
+    /// The host's rate, from `activate`. Clips are converted on arrival, so a change drops
+    /// every one of them and the worker re-pulls what the layout still names.
+    void SetHostSampleRate(double rate) { hostRate_.store(rate); persistedDirty_.store(true); }
+
+    /// Which OpenUtau track this instance routes. OpenUtau's volume/pan/mute fields remain on the
+    /// wire for compatibility, but the bridge emits pre-fader audio and the DAW owns those controls.
+    void SetTrackNo(int trackNo) { trackNo_.store(trackNo); persistedDirty_.store(true); }
+    int TrackNo() const { return trackNo_.load(); }
+
+    /// Main thread. A bounded, immutable snapshot of the selected track, layout, and rendered
+    /// clips. It is embedded in host state so reopening a project does not depend on OpenUtau
+    /// still being connected.
+    bool GetPersistedState(std::shared_ptr<const std::vector<uint8_t>> &state,
+                           bool waitForTransfer = false) const;
+    bool QueuePersistedState(std::vector<uint8_t> state);
+    void RestoreLegacyTrack(int track);
+
+    /// Testing hook: lowers the serialized state limit for boundary tests without ever raising
+    /// it above kPersistLimit.
+    void SetPersistLimitForTesting(size_t limit) {
+        persistLimit_.store(std::min(limit, kPersistLimit));
+        persistedDirty_.store(true);
+    }
+
+    /// Main thread, from the track picker. Changes the routing immediately - the audio follows
+    /// on the next block - and records a pending request so the plugin can report the new value
+    /// to the host as a parameter change (CLAP: gesture + value + gesture on the output queue).
+    /// The pending flag is what keeps a host-side automation and a GUI click from echoing.
+    void RequestTrackNo(int trackNo) {
+        SetTrackNo(std::clamp(trackNo, 0, kMaxTrackNo));
+        trackRequestPending_.store(true);
+    }
+
+    /// Main thread, from the plugin's process/flush path. True exactly once per GUI change;
+    /// the plugin answers it by notifying the host for the parameter identified below.
+    bool ConsumeTrackRequest() { return trackRequestPending_.exchange(false); }
+
+    /// Peek at the pending flag without taking it: the caller may still be refused by the
+    /// host's output queue, and then the request must stay armed for the next visit.
+    bool HasTrackRequest() const { return trackRequestPending_.load(); }
+
+    /// Drop a pending request without reporting it - the host picked a track itself and
+    /// its choice supersedes whatever the window had picked.
+    void ClearTrackRequest() { trackRequestPending_.store(false); }
+
+    /// Main thread. Whether the host is rendering faster than real time — a bounce, a freeze, an
+    /// export. Audio arrives over a socket while the timeline is being played, which is fine at
+    /// real-time speed and not fine at a bounce's, so offline Render() is allowed to wait for
+    /// what has not arrived. Cleared again when the host goes back to real time.
+    void SetOffline(bool offline) {
+        offline_.store(offline);
+        hopeless_.store(false);  // A new pass deserves a fresh chance to wait.
+    }
+
+    /// Audio thread. Offline blocks are filled even when the host does not report itself playing.
+    bool IsOffline() const { return offline_.load(); }
+
+    /// True when every part the layout names has its audio, converted and placed. This is what a
+    /// bounce waits for, and the honest answer to "is what I would render now complete".
+    bool IsSynced() const { return synced_.load(); }
+
+    /// Audio thread. Fills the buffers with what the timeline holds over
+    /// [fromFrame, fromFrame + frames) — assigns rather than adds, since this is the only
+    /// source of the plugin's output. Silence when nothing is connected or nothing is placed.
+    void Render(int64_t fromFrame, size_t frames, float *left, float *right);
+
+    /// Audio thread. The transport, every block: position, play state and tempo. These feed
+    /// the `playhead` and `bpm` notifications (v1.1) and the info window; the notifications
+    /// themselves are sent from the worker, throttled there. The play state's rising edge is
+    /// also what `playbackStarted` reports (§6.1).
+    void NoteTransport(bool hasPosition, double seconds, bool playing, bool hasTempo,
+                       double tempo);
+
+    /// Audio thread. Records one note the host delivered, at its absolute position on the
+    /// shared timeline (§6.3). Lock-free and allocation-free by design: this runs in
+    /// process(), so it only touches a fixed-size ring. The worker drains it (DrainNotes) and
+    /// does the sending, which locks.
+    ///
+    /// `atMs` is the note's absolute position — block start plus its sample offset — because
+    /// that is the coordinate OpenUtau's timeline uses (§6.3.1).
+    void ObserveNote(int key, int velocity, bool on, double atMs);
+
+    /// Worker thread. Moves what ObserveNote captured into the open session, dropping notes
+    /// outside the session's window, and sends it as one `midiNotes` batch. Returns the number
+    /// of notes taken off the ring.
+    int DrainNotes();
+
+    /// Main thread. A consistent snapshot for the info window. The mutex is held only for
+    /// the string members, briefly; this is never called from the audio thread.
+    UiState UiCopy() const;
+
+private:
+    /// How long one offline block waits for audio that has not arrived. Generous because a bounce
+    /// has no deadline of its own, and bounded because OpenUtau might never answer.
+    static constexpr int kOfflineWaitMs = 5000;
+
+    /// How often a moving playhead is reported while the DAW is playing (v1.1). Fast enough
+    /// that OpenUtau's own playhead stays close, slow enough that a busy poll round sends
+    /// nothing; a state change or a scrub is never throttled.
+    static constexpr int64_t kPlayheadIntervalMs = 100;
+    /// How far a parked playhead must move before its position is worth a notification.
+    static constexpr double kPlayheadScrubMs = 50.0;
+    /// Tempo changes below this are noise; OpenUtau's own matching tolerance is 0.5 BPM.
+    static constexpr double kTempoEpsilon = 0.01;
+
+    void Run();
+    void PumpInputs();
+    void PumpPlayhead();
+    void PumpTempo();
+    void ServeConnection();
+    void Republish();
+    void UpdatePersistedState();
+    void ApplyPersistedState();
+
+    /// Worker thread. Appends one completed note to the open session, enforcing the cap.
+    void AppendCapturedNote(int key, double startMs, double durationMs, int velocity);
+
+    /// A session is one musical take; more than this in a window means something is wrong
+    /// (a runaway retrigger, or a window the user did not mean), and the cap keeps a stuck
+    /// host from growing the batch without bound.
+    static constexpr size_t kMaxSessionNotes = 4096;
+
+    /// Audio thread, offline only. Sleeps until the worker has everything or until waiting stops
+    /// being worthwhile. False when it gave up, and then the block renders with what is there.
+    bool WaitForSync();
+
+    // ConnectionHandler, all on the worker thread.
+    void OnUstx(const std::string &ustx) override;
+    std::vector<std::string> OnPartLayout(const std::vector<PartLayout> &parts) override;
+    void OnTracks(const std::vector<TrackInfo> &tracks) override;
+    void OnProjectInfo(const ProjectInfo &info) override;
+    void OnAudio(const std::string &hash, std::vector<uint8_t> &&pcm) override;
+    std::string OnRecordStart(const RecordStartRequest &request) override;
+    int OnRecordStop(const RecordStopRequest &request) override;
+
+    Listener listener_;
+    Discovery discovery_;
+    std::thread worker_;
+    std::atomic<bool> stop_{false};
+    std::atomic<bool> running_{false};
+    std::atomic<bool> connected_{false};
+
+    // --- worker thread only ---
+    std::unique_ptr<SocketStream> stream_;
+    std::unique_ptr<Connection> connection_;
+#if defined(__APPLE__)
+    bool relayMode_ = false;
+    /// Set only by ListenDirectly.
+    bool directListenerForTest_ = false;
+    std::unique_ptr<SocketStream> relayPending_;
+    int64_t nextRelayAttemptMs_ = 0;
+#endif
+    AudioStore store_;
+    std::vector<PartLayout> layout_;
+    std::vector<TrackInfo> tracks_;
+    mutable std::mutex stateMutex_;
+    std::shared_ptr<const std::vector<uint8_t>> persistedState_;
+    std::shared_ptr<const std::vector<uint8_t>> pendingState_;
+    struct CachedClipSlice {
+        std::weak_ptr<const AudioClip> clip;
+        size_t offset = 0;
+        size_t length = 0;
+    };
+    std::shared_ptr<const std::vector<uint8_t>> persistedCacheSource_;
+    double persistedCacheRate_ = 0.0;
+    std::unordered_map<std::string, CachedClipSlice> persistedCache_;
+    std::atomic<size_t> persistLimit_{kPersistLimit};
+    std::atomic<bool> persistedDirty_{true};
+    std::atomic<bool> restoring_{false};
+    mutable std::condition_variable stateReady_;
+    bool persistedUnavailable_ = false;
+    bool externalEdit_ = false;
+    std::function<void()> onStateChange_;
+    /// The USTX baseline. Nothing renders from it — the audio arrives ready — but it is what a
+    /// host session has to carry to reopen the project it was mixed against.
+    std::string ustx_;
+    int builtTrack_ = -1;
+    bool dirty_ = false;
+
+    // --- crossing threads ---
+    TimelineBox timeline_;
+    std::atomic<double> hostRate_{0.0};
+    std::atomic<int> trackNo_{0};
+    /// Set by the track picker, consumed by the plugin's process/flush path so the change is
+    /// reported to the host as a parameter movement rather than silently applied.
+    std::atomic<bool> trackRequestPending_{false};
+    /// Set by the audio thread on a rising play edge, cleared by the worker when it sends the
+    /// notification. A flag rather than a queue: two starts one poll apart are one start.
+    std::atomic<bool> playbackStarted_{false};
+    /// The transport as the audio thread last saw it. `positionSeconds_` is meaningful only
+    /// when `hasPosition_` holds; likewise `tempo_` under `hasTempo_`.
+    std::atomic<bool> hasPosition_{false};
+    std::atomic<double> positionSeconds_{0.0};
+    std::atomic<bool> playing_{false};
+    std::atomic<bool> hasTempo_{false};
+    std::atomic<double> tempo_{0.0};
+    /// Whether the host is bouncing rather than playing, and whether the worker has everything
+    /// the layout names.
+    std::atomic<bool> offline_{false};
+    std::atomic<bool> synced_{false};
+    /// Latched once an offline block has waited its full budget in vain. Without it a bounce of a
+    /// project OpenUtau cannot complete would stall for that budget on every block, turning a
+    /// missing part into an apparent hang.
+    std::atomic<bool> hopeless_{false};
+    /// Audio thread only, so the edge is detected where the transport is seen.
+    bool wasPlaying_ = false;
+
+    // --- notes the host delivered, written on the audio thread, drained on the worker ---
+
+    /// One captured note. Plain data so the ring holds no allocations.
+    struct CapturedNote {
+        uint64_t take = 0;
+        int key = 0;
+        int velocity = 0;
+        bool on = false;
+        double atMs = 0.0;
+    };
+
+    /// How many note events the ring holds before the audio thread starts dropping. A bar of
+    /// dense chords is a few dozen events; the worker drains every poll (50 ms), so this is
+    /// far more than one poll can produce. A host that stops being drained loses its newest
+    /// notes rather than blocking the audio thread — dropping notes is recoverable, a stalled
+    /// audio thread is not.
+    static constexpr size_t kNoteRingSize = 1024;
+    /// Producer index, incremented only by the audio thread.
+    std::atomic<uint64_t> noteWrite_{0};
+    /// Consumer index, advanced only by the worker.
+    std::atomic<uint64_t> noteRead_{0};
+    /// Dropped because the ring was full, so the loss is visible rather than silent.
+    std::atomic<uint64_t> notesDropped_{0};
+    CapturedNote noteRing_[kNoteRingSize] = {};
+
+    // --- the recording session (§6.3), worker thread only ---
+    /// Whether a session is open. Read by the audio thread to decide whether a note is worth
+    /// capturing at all, so it is atomic; everything else about the session stays on the worker.
+    std::atomic<uint64_t> recording_{0};
+    std::atomic<double> lastPlayingMs_{0.0};
+    std::string sessionId_;
+    int sessionTrackNo_ = 0;
+    double sessionStartMs_ = 0.0;
+    double sessionEndMs_ = 0.0;
+    /// Notes captured for the open session, in arrival order.
+    std::vector<DawNote> sessionNotes_;
+    /// A note-on with no matching note-off yet, so the duration is known only when the off
+    /// arrives. Keyed by pitch; a retrigger closes the previous one rather than losing it.
+    struct OpenNote {
+        int key = 0;
+        double startMs = 0.0;
+        int velocity = 0;
+        bool held = false;
+    };
+    OpenNote openNotes_[128];
+    /// Sessions are numbered, not random: the id only has to be unique within one connection.
+    uint64_t sessionCounter_ = 0;
+
+    // --- worker thread only: what has already been reported upstream ---
+    /// The playhead as last sent. `sentPlaying_` is initialised inverted so that a fresh
+    /// connection reports the current state as a change, whatever it is.
+    bool sentPlaying_ = true;
+    double sentPositionMs_ = 0.0;
+    int64_t lastPlayheadMs_ = 0;
+    double sentTempo_ = 0.0;
+    bool tempoSent_ = false;
+
+    // --- the info window's strings, written on the worker, read on the main thread ---
+    mutable std::mutex uiMutex_;
+    std::string projectName_;
+    bool projectSaved_ = false;
+    std::vector<TrackInfo> uiTracks_;
+};
+
+}  // namespace bridge

@@ -1,0 +1,1122 @@
+diff --git a/OpenUtau/Controls/PianoRoll.axaml b/OpenUtau/Controls/PianoRoll.axaml
+--- a/OpenUtau/Controls/PianoRoll.axaml
++++ b/OpenUtau/Controls/PianoRoll.axaml
+@@ -370,6 +370,11 @@
+               <MenuItem Header="{DynamicResource pianoroll.menu.lyrics}" ItemsSource="{Binding LyricBatchEdits}" Classes="MenuItemWithSubMenu"/>
+               <MenuItem Header="{DynamicResource pianoroll.menu.reset}" ItemsSource="{Binding ResetBatchEdits}" Classes="MenuItemWithSubMenu"/>
+               <MenuItem Header="{DynamicResource pianoroll.menu.external}" ItemsSource="{Binding ExternalBatchEdits}" Classes="MenuItemWithSubMenu"/>
++              <MenuItem Header="{DynamicResource pianoroll.autotune.menu}">
++                <MenuItem Header="AutoPitchwriter" Click="OnMenuAutoPitchwriter"/>
++                <MenuItem Header="EnuPitch…" Click="OnMenuEnuPitch"/>
++                <MenuItem Header="{DynamicResource pianoroll.autotune.reduce}" Click="OnMenuReducePitch"/>
++              </MenuItem>
+               <MenuItem Header="{DynamicResource pianoroll.menu.part.legacypluginexp}" ItemsSource="{Binding LegacyPlugins}" Name="PluginMenu" Classes="MenuItemWithSubMenu"/>
+             </MenuItem>
+             <MenuItem Header="{DynamicResource pianoroll.menu.lyrics.edit}" Click="OnMenuEditLyrics"/>
+diff --git a/OpenUtau/Strings/Strings.axaml b/OpenUtau/Strings/Strings.axaml
+--- a/OpenUtau/Strings/Strings.axaml
++++ b/OpenUtau/Strings/Strings.axaml
+@@ -618,6 +618,83 @@
+   <system:String x:Key="phoneticassistant.copy">Copy</system:String>
+ 
+   <system:String x:Key="pianoroll.key">Key (for scale degree display)</system:String>
++  <system:String x:Key="pianoroll.autotune.menu">Automatic tuning</system:String>
++  <system:String x:Key="pianoroll.autotune.strength">Vocal strength</system:String>
++  <system:String x:Key="pianoroll.autotune.style">Singing style</system:String>
++  <system:String x:Key="pianoroll.autotune.shift">Style shift (semitones)</system:String>
++  <system:String x:Key="pianoroll.autotune.run">Generate pitch</system:String>
++  <system:String x:Key="pianoroll.autotune.candidates">Curve templates ({0})</system:String>
++  <system:String x:Key="pianoroll.autotune.candidate">{0:D2}  {1} ({2} points)</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.1">Low return within note</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.2">High return before note</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.3">Deep dip and return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.4">Low entry with long dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.5">Low entry with short dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.6">Deep dip with quick return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.7">High entry into deep dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.8">High entry into shallow dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.9">High entry with long low hold</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.10">Deep dip with long hold</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.11">Short dip with hold</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.12">Low return at note onset</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.13">High entry with short low hold</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.14">High entry with steep drop and hold</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.15">High return within note</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.16">High return just before note</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.17">Delayed low return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.18">Dip with slow return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.19">Flat, short</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.20">Slow high return before note</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.21">High hold followed by dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.22">High hold followed by later dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.23">Low entry with two-stage return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.24">High crest with quick return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.25">High crest with slow return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.26">High crest just before note</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.27">Large, gradual high return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.28">High hold into deep dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.29">Very deep double dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.30">Very low entry with quick return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.31">Low entry with latest return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.32">Flat, long</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.33">High return, rebound and long dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.34">Highest entry and return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.35">Early high return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.36">Quick high return before note</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.37">Deep low return within note</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.38">Delayed crest and return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.39">Deep dip with drawn-out return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.40">Shallow dip with quick return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.41">Low entry with earlier return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.42">Shallow upward swell</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.43">Very shallow dip</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.44">Low entry, slight overshoot and return</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.45">High return, rebound and short dip</system:String>
++  <system:String x:Key="pianoroll.autotune.timecolumn">Time (ms)</system:String>
++  <system:String x:Key="pianoroll.autotune.pitchcolumn">Pitch (cents)</system:String>
++  <system:String x:Key="pianoroll.autotune.curvestart">Point {0}: start time (ms)</system:String>
++  <system:String x:Key="pianoroll.autotune.curveinterval">Point {0}: interval (ms)</system:String>
++  <system:String x:Key="pianoroll.autotune.curvepitch">Point {0}: pitch (cents)</system:String>
++  <system:String x:Key="pianoroll.autotune.resetcurve">Reset this template</system:String>
++  <system:String x:Key="pianoroll.autotune.reduction">Pitch points</system:String>
++  <system:String x:Key="pianoroll.autotune.reduce">Reduce pitch points…</system:String>
++  <system:String x:Key="pianoroll.autotune.reduceoff">Keep all points</system:String>
++  <system:String x:Key="pianoroll.autotune.reduce5">Light (5 cents)</system:String>
++  <system:String x:Key="pianoroll.autotune.reduce10">Standard (10 cents)</system:String>
++  <system:String x:Key="pianoroll.autotune.reduce20">Strong (20 cents)</system:String>
++  <system:String x:Key="pianoroll.autotune.warning">AutoPitchwriter recreates the notes in this range. OpenUtau AU note volumes and vocal technique settings will be lost. You can undo this operation. Continue?</system:String>
++  <system:String x:Key="pianoroll.autotune.range">Select consecutive, non-overlapping notes.</system:String>
++  <system:String x:Key="pianoroll.autotune.enumeter">EnuPitch supports a single 3/4, 4/4 or 6/8 meter per selection.</system:String>
++  <system:String x:Key="pianoroll.autotune.apwmeter">AutoPitchwriter requires 4/4.</system:String>
++  <system:String x:Key="pianoroll.autotune.two">Select at least two sung notes.</system:String>
++  <system:String x:Key="pianoroll.autotune.tempo">Select a range with a constant tempo.</system:String>
++  <system:String x:Key="pianoroll.autotune.running">Preparing and running the tuner…</system:String>
++  <system:String x:Key="pianoroll.autotune.progress">Generating pitch: {0}%</system:String>
++  <system:String x:Key="pianoroll.autotune.timeout">The tuner timed out. Select a shorter passage and try again.</system:String>
++  <system:String x:Key="pianoroll.autotune.changed">The project changed during tuning. No changes were applied.</system:String>
++  <system:String x:Key="pianoroll.autotune.lyric">Lyrics must not contain line breaks.</system:String>
++  <system:String x:Key="pianoroll.autotune.resources">The automatic tuning files are missing. Reinstall this version of OpenUtau AU.</system:String>
++  <system:String x:Key="pianoroll.autotune.failed">Automatic tuning failed. No changes were applied.</system:String>
+   <system:String x:Key="pianoroll.menu.batch">Batch Edits</system:String>
+   <system:String x:Key="pianoroll.menu.batch.running">Running batch edit</system:String>
+   <system:String x:Key="pianoroll.menu.external">External</system:String>
+diff --git a/OpenUtau/Strings/Strings.ja-JP.axaml b/OpenUtau/Strings/Strings.ja-JP.axaml
+--- a/OpenUtau/Strings/Strings.ja-JP.axaml
++++ b/OpenUtau/Strings/Strings.ja-JP.axaml
+@@ -460,6 +460,83 @@
+   <system:String x:Key="phoneticassistant.copy">コピー</system:String>
+ 
+   <system:String x:Key="pianoroll.key">キー（スケール表示）</system:String>
++  <system:String x:Key="pianoroll.autotune.menu">自動調声</system:String>
++  <system:String x:Key="pianoroll.autotune.strength">強弱</system:String>
++  <system:String x:Key="pianoroll.autotune.style">歌唱スタイル</system:String>
++  <system:String x:Key="pianoroll.autotune.shift">スタイルシフト（半音）</system:String>
++  <system:String x:Key="pianoroll.autotune.run">ピッチを生成</system:String>
++  <system:String x:Key="pianoroll.autotune.candidates">カーブ候補（全{0}種類）</system:String>
++  <system:String x:Key="pianoroll.autotune.candidate">{0:D2}  {1}（{2}点）</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.1">音の途中で下から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.2">音の前で上から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.3">深く沈んで戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.4">低く入り、長く沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.5">低く入り、短く沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.6">深く沈んで早く戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.7">高く入って深く沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.8">高く入って浅く沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.9">上から入り、下で長く留まる</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.10">低く沈んで長く留まる</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.11">短く沈んで留まる</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.12">音の出だしで下から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.13">上から入り、下で短く留まる</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.14">上から大きく落ちて留まる</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.15">音の途中で上から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.16">音の直前に上から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.17">音の後半寄りで下から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.18">沈んでゆっくり戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.19">水平・短い</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.20">音の前で上からゆっくり戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.21">上で留まり、下へ沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.22">上で留まり、遅めに沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.23">低く入り、二段で戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.24">高い山からすばやく戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.25">高い山からゆっくり戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.26">音の直前に高い山</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.27">大きく上からなだらかに戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.28">高く保ってから深く沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.29">大きく沈み直して戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.30">深い低音から一気に戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.31">低く入り、最も遅く戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.32">水平・長い</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.33">上から戻り、高く跳ねて長く沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.34">最も高い位置から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.35">かなり前で上から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.36">音の前で上からすばやく戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.37">音の途中で深い低音から戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.38">後から山を作って戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.39">深く沈んで長く引く</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.40">浅く沈んで早く戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.41">低く入り、早めに沈んで戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.42">浅く上にふくらむ</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.43">ごく浅く下にへこむ</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.44">下から上に越えて戻る</system:String>
++  <system:String x:Key="pianoroll.autotune.curve.45">上から戻り、高く跳ねて短く沈む</system:String>
++  <system:String x:Key="pianoroll.autotune.timecolumn">時間（ms）</system:String>
++  <system:String x:Key="pianoroll.autotune.pitchcolumn">音程（セント）</system:String>
++  <system:String x:Key="pianoroll.autotune.curvestart">点{0}：開始位置（ms）</system:String>
++  <system:String x:Key="pianoroll.autotune.curveinterval">点{0}：前の点からの時間（ms）</system:String>
++  <system:String x:Key="pianoroll.autotune.curvepitch">点{0}：音程（セント）</system:String>
++  <system:String x:Key="pianoroll.autotune.resetcurve">この候補を初期値に戻す</system:String>
++  <system:String x:Key="pianoroll.autotune.reduction">ピッチの点数</system:String>
++  <system:String x:Key="pianoroll.autotune.reduce">ピッチの点を減らす…</system:String>
++  <system:String x:Key="pianoroll.autotune.reduceoff">元の点をすべて残す</system:String>
++  <system:String x:Key="pianoroll.autotune.reduce5">控えめ（5セント）</system:String>
++  <system:String x:Key="pianoroll.autotune.reduce10">標準（10セント）</system:String>
++  <system:String x:Key="pianoroll.autotune.reduce20">強め（20セント）</system:String>
++  <system:String x:Key="pianoroll.autotune.warning">AutoPitchwriterは対象範囲のノートを作り直します。OpenUtau AUのノート音量と歌唱テクニックの設定は失われます。実行後は「元に戻す」で取り消せます。実行しますか？</system:String>
++  <system:String x:Key="pianoroll.autotune.range">重なりのない連続したノートを選択してください。</system:String>
++  <system:String x:Key="pianoroll.autotune.enumeter">EnuPitchは3/4、4/4、6/8に対応します。拍子が変わる場合は区間を分けて選択してください。</system:String>
++  <system:String x:Key="pianoroll.autotune.apwmeter">AutoPitchwriterは4/4の区間で使えます。</system:String>
++  <system:String x:Key="pianoroll.autotune.two">歌唱ノートを2つ以上選択してください。</system:String>
++  <system:String x:Key="pianoroll.autotune.tempo">テンポが変わる場合は区間を分けて選択してください。</system:String>
++  <system:String x:Key="pianoroll.autotune.running">自動調声を実行しています。初回は必要なファイルを取得します。</system:String>
++  <system:String x:Key="pianoroll.autotune.progress">ピッチを生成中：{0}%</system:String>
++  <system:String x:Key="pianoroll.autotune.timeout">処理が制限時間を超えました。短い区間を選び直してください。</system:String>
++  <system:String x:Key="pianoroll.autotune.changed">実行中に譜面が変わったため、結果を適用しませんでした。</system:String>
++  <system:String x:Key="pianoroll.autotune.lyric">改行のある歌詞には適用できません。</system:String>
++  <system:String x:Key="pianoroll.autotune.resources">自動調声のファイルがありません。この版のOpenUtau AUを入れ直してください。</system:String>
++  <system:String x:Key="pianoroll.autotune.failed">自動調声に失敗しました。譜面は変更していません。</system:String>
+   <system:String x:Key="pianoroll.menu.batch">一括編集</system:String>
+   <system:String x:Key="pianoroll.menu.batch.running">一括編集を実行中</system:String>
+   <system:String x:Key="pianoroll.menu.external">OpenUtauプラグイン</system:String>
+diff --git a/OpenUtau/Controls/PianoRoll.AutoTuning.cs b/OpenUtau/Controls/PianoRoll.AutoTuning.cs
+new file mode 100644
+--- /dev/null
++++ b/OpenUtau/Controls/PianoRoll.AutoTuning.cs
+@@ -0,0 +1,384 @@
++using System;
++using System.Collections.Generic;
++using System.Diagnostics;
++using System.Globalization;
++using System.IO;
++using System.Linq;
++using System.Text;
++using System.Text.Json;
++using System.Text.RegularExpressions;
++using System.Threading;
++using System.Threading.Tasks;
++using Avalonia;
++using Avalonia.Controls;
++using Avalonia.Input;
++using Avalonia.Interactivity;
++using Avalonia.Layout;
++using OpenUtau.App.Views;
++using OpenUtau.Classic;
++using OpenUtau.Core;
++using OpenUtau.Core.Ustx;
++using OpenUtau.Core.Util;
++
++namespace OpenUtau.App.Controls {
++    public partial class PianoRoll {
++        private bool tuning;
++        private static string TuneText(string key) => ThemeManager.GetString("pianoroll.autotune." + key);
++        private static readonly string[] TuningStyles = { "Standard", "Sweet", "Rock", "Breathy", "Pop", "Growl" };
++        private static readonly string[] TuningStrengths = { "Loudest", "Loud", "Normal", "Soft" };
++        private record TuningOptions(string Strength, string Style, int Shift, int Reduction);
++        private static readonly int[] ReductionCents = { 0, 5, 10, 20 };
++        private static ComboBox ReductionPicker() => new ComboBox {
++            ItemsSource = new[] { TuneText("reduceoff"), TuneText("reduce5"), TuneText("reduce10"), TuneText("reduce20") },
++            SelectedIndex = 2,
++        };
++
++        private async void OnMenuAutoPitchwriter(object? sender, RoutedEventArgs args) =>
++            await RunBuiltInTuning(false);
++        private async void OnMenuEnuPitch(object? sender, RoutedEventArgs args) =>
++            await RunBuiltInTuning(true);
++
++        private Task<TuningOptions?> ChooseTuningOptions(Window parent) {
++            var reduction = ReductionPicker();
++            var strength = new ComboBox { ItemsSource = TuningStrengths, SelectedIndex = 1 };
++            var style = new ComboBox { ItemsSource = TuningStyles, SelectedIndex = 0 };
++            var shift = new ComboBox {
++                ItemsSource = Enumerable.Range(-6, 13).Select(x => x > 0 ? $"+{x}" : x.ToString()).ToArray(),
++                SelectedIndex = 6,
++            };
++            var dialog = new Window {
++                Title = "EnuPitch", Width = 360, SizeToContent = SizeToContent.Height,
++                CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
++            };
++            var body = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
++            foreach (var (key, field) in new[] { ("strength", strength), ("style", style), ("shift", shift), ("reduction", reduction) }) {
++                var label = new Label { Content = TuneText(key), Target = field };
++                body.Children.Add(label);
++                body.Children.Add(field);
++            }
++            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
++                HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
++            var cancel = new Button { Content = ThemeManager.GetString("button.cancel"), IsCancel = true };
++            cancel.Click += (_, _) => dialog.Close(null);
++            var apply = new Button { Content = TuneText("run"), IsDefault = true };
++            apply.Click += (_, _) => dialog.Close(new TuningOptions(
++                TuningStrengths[strength.SelectedIndex], TuningStyles[style.SelectedIndex], shift.SelectedIndex - 6,
++                ReductionCents[reduction.SelectedIndex]));
++            buttons.Children.Add(cancel);
++            buttons.Children.Add(apply);
++            body.Children.Add(buttons);
++            dialog.Content = body;
++            dialog.Opened += (_, _) => strength.Focus();
++            return dialog.ShowDialog<TuningOptions?>(parent);
++        }
++
++        private async Task RunBuiltInTuning(bool enu) {
++            if (tuning || !OS.IsMacOS()) { return; }
++            var vm = ViewModel.NotesViewModel;
++            var project = vm.Project;
++            var part = vm.Part;
++            if (part == null || part.notes.Count == 0) { return; }
++            var parent = RootWindow;
++            var name = enu ? "EnuPitch" : "AutoPitchwriter";
++            tuning = true;
++            try {
++                var selected = vm.Selection.IsEmpty ? part.notes.ToArray() : vm.Selection.OrderBy(n => n.position).ToArray();
++                var first = selected.First();
++                var last = selected.Last();
++                if (!selected.SequenceEqual(part.notes.Where(n => n.position >= first.position && n.position <= last.position)) ||
++                    selected.Zip(selected.Skip(1)).Any(pair => pair.First.End > pair.Second.position)) {
++                    throw new InvalidOperationException(TuneText("range"));
++                }
++                int start = part.position + first.position;
++                project.timeAxis.TickPosToBarBeat(start, out int bar, out _, out _);
++                int barStart = project.timeAxis.BarBeatToTickPos(bar, 0);
++                var signature = project.timeSignatures.Last(s => s.barPosition <= bar);
++                string meter = $"{signature.beatPerBar}/{signature.beatUnit}";
++                int end = part.position + last.End;
++                if ((enu ? meter is not ("3/4" or "4/4" or "6/8") : meter != "4/4") ||
++                    project.timeSignatures.Any(s => s.barPosition > bar &&
++                        project.timeAxis.BarBeatToTickPos(s.barPosition, 0) < end)) {
++                    throw new InvalidOperationException(TuneText(enu ? "enumeter" : "apwmeter"));
++                }
++
++                TuningOptions? options = null;
++                if (enu) {
++                    if (selected.Count(n => !string.Equals(n.lyric, "R", StringComparison.OrdinalIgnoreCase)) < 2) {
++                        throw new InvalidOperationException(TuneText("two"));
++                    }
++                    if (project.tempos.Any(t => t.position > barStart && t.position < end)) {
++                        throw new InvalidOperationException(TuneText("tempo"));
++                    }
++                    options = await ChooseTuningOptions(parent);
++                    if (options == null) { return; }
++                }
++
++                var notes = part.notes.Select(n => (n, n.position, n.duration, n.tone, n.lyric, n.pitch)).ToArray();
++                var temp = Directory.CreateTempSubdirectory("openutau-autotune-");
++                try {
++                    string input = Path.Combine(temp.FullName, "selection.tmp");
++                    string output = Path.Combine(temp.FullName, "pitch.json");
++                    var data = Path.Combine(PathManager.Inst.DataPath, "AutoTuning");
++                    var templatePath = Path.Combine(temp.FullName, "pitch.ust");
++                    Dictionary<int, TemplatePoint[]>? edits = null;
++                    if (!enu) {
++                        await MessageBox.ShowProcessing(parent, TuneText("running"), name,
++                            (dialog, token) => RunTuningProcess(
++                                new[] { "apw-prepare", data, templatePath }, dialog.SetText, token).GetAwaiter().GetResult());
++                        var blocks = Regex.Split(File.ReadAllText(templatePath, Encoding.GetEncoding(932)), @"(?m)(?=^\[#)");
++                        var templates = ReadCurveTemplates(blocks);
++                        if (templates.Count != 45) { throw new InvalidDataException("Invalid AutoPitchwriter templates."); }
++                        edits = await ChooseCurveTemplates(parent, templates);
++                        if (edits == null || await MessageBox.Show(parent, TuneText("warning"), name,
++                            MessageBox.MessageBoxButtons.YesNo) != MessageBox.MessageBoxResult.Yes) { return; }
++                        WriteCurveTemplates(blocks, templates, edits, templatePath);
++                    }
++                    var sequence = enu ? WriteEnuSelection(input, project, part, selected, barStart)
++                        : Ust.WritePlugin(project, part, first, last, input);
++                    var before = File.ReadAllBytes(input);
++                    var args = enu ? new[] { "enu", data, "--input", input, "--output", output, "--meter", meter,
++                        "--loudness", options!.Strength, "--style", options.Style,
++                        "--shift", options.Shift.ToString(CultureInfo.InvariantCulture) }
++                        : new[] { "apw-custom", data, input, templatePath };
++                    await MessageBox.ShowProcessing(parent, TuneText("running"), name,
++                        (dialog, token) => RunTuningProcess(args, dialog.SetText, token).GetAwaiter().GetResult());
++                    if (!ReferenceEquals(vm.Project, project) || !project.parts.Contains(part) ||
++                        !notes.SequenceEqual(part.notes.Select(n => (n, n.position, n.duration, n.tone, n.lyric, n.pitch)))) {
++                        throw new InvalidOperationException(TuneText("changed"));
++                    }
++                    if (enu) {
++                        var pitches = JsonSerializer.Deserialize<float[][][]>(File.ReadAllText(output));
++                        if (pitches == null || pitches.Length != sequence.Count) {
++                            throw new InvalidDataException("Invalid EnuPitch output.");
++                        }
++                        var commands = sequence.Zip(pitches).Where(pair =>
++                            selected.Contains(pair.First) && pair.Second.Length >= 2)
++                            .Select(pair => new SetPitchPointsCommand(part, pair.First, BuildTunedPitch(pair.First, ReduceEnuPoints(pair.Second, options!.Reduction)))).ToArray();
++                        if (commands.Length == 0) { throw new InvalidDataException("EnuPitch returned no pitch curves."); }
++                        DocManager.Inst.StartUndoGroup("command.pitch.add");
++                        foreach (var command in commands) { DocManager.Inst.ExecuteCmd(command); }
++                        DocManager.Inst.EndUndoGroup();
++                    } else if (!before.SequenceEqual(File.ReadAllBytes(input))) {
++                        var (remove, add) = Ust.ParsePlugin(project, part, first, last, sequence, input);
++                        KeepAutoPitchwriterCurve(add);
++                        DocManager.Inst.StartUndoGroup("command.batch.plugin");
++                        DocManager.Inst.ExecuteCmd(new RemoveNoteCommand(part, remove));
++                        DocManager.Inst.ExecuteCmd(new AddNoteCommand(part, add));
++                        DocManager.Inst.EndUndoGroup();
++                        curveEdits.Clear();
++                        foreach (var edit in edits!) { curveEdits.Add(edit.Key, edit.Value); }
++                    }
++                } finally {
++                    temp.Delete(true);
++                }
++            } catch (OperationCanceledException) {
++            } catch (Exception e) {
++                await MessageBox.ShowError(parent, e, name);
++            } finally {
++                tuning = false;
++            }
++        }
++
++        private static List<UNote> WriteEnuSelection(string file, UProject project, UVoicePart part,
++            UNote[] notes, int barStart) {
++            var sequence = new List<UNote>();
++            using var writer = new StreamWriter(file, false, Encoding.GetEncoding(932,
++                EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback));
++            writer.WriteLine(FormattableString.Invariant(
++                $"[#SETTING]\nTempo={project.timeAxis.GetBpmAtTick(barStart)}\nVoiceDir=unused\nCacheDir=unused\nMode2=True"));
++            void Write(UNote note) {
++                if (note.lyric.Contains('\n') || note.lyric.Contains('\r')) {
++                    throw new InvalidDataException(TuneText("lyric"));
++                }
++                writer.WriteLine(FormattableString.Invariant(
++                    $"[#{sequence.Count:D4}]\nLength={note.duration}\nLyric={note.lyric}\nNoteNum={note.tone}\nVelocity=100"));
++                sequence.Add(note);
++            }
++            int cursor = barStart - part.position;
++            foreach (var note in notes) {
++                if (note.position > cursor) {
++                    var rest = UNote.Create();
++                    rest.position = cursor;
++                    rest.duration = note.position - cursor;
++                    rest.tone = 60;
++                    rest.lyric = "R";
++                    Write(rest);
++                }
++                Write(note);
++                cursor = note.End;
++            }
++            writer.WriteLine("[#TRACKEND]");
++            return sequence;
++        }
++
++        private static List<PitchPoint> ReducePitchPoints(List<PitchPoint> source, double toleranceCents) {
++            if (source.Count < 3 || toleranceCents <= 0) { return source.Select(p => p.Clone()).ToList(); }
++            if (source.Any(p => !float.IsFinite(p.X) || !float.IsFinite(p.Y)) ||
++                source.Zip(source.Skip(1)).Any(p => p.First.X >= p.Second.X)) {
++                throw new InvalidDataException("Invalid pitch control point order.");
++            }
++            double tolerance = toleranceCents / 10;
++            var keep = new SortedSet<int> { 0, source.Count - 1 };
++            var pending = new Stack<(int Start, int End)>();
++            pending.Push((0, source.Count - 1));
++            while (pending.Count > 0) {
++                var (start, end) = pending.Pop();
++                if (end <= start + 1) { continue; }
++                var a = source[start];
++                var b = source[end];
++                double worst = tolerance, worstX = a.X;
++                for (int i = start; i < end; i++) {
++                    var p = source[i];
++                    var q = source[i + 1];
++                    // Check between knots too: merging sine-eased spans changes their curvature.
++                    int steps = Math.Clamp((int)Math.Ceiling((q.X - p.X) / 2), 8, 512);
++                    for (int k = 0; k <= steps; k++) {
++                        double x = p.X + (q.X - p.X) * k / steps;
++                        double oldY = MusicMath.InterpolateShape(p.X, q.X, p.Y, q.Y, x, p.shape);
++                        double newY = MusicMath.InterpolateShape(a.X, b.X, a.Y, b.Y, x, a.shape);
++                        double error = Math.Abs(oldY - newY);
++                        if (error > worst) { worst = error; worstX = x; }
++                    }
++                }
++                if (worst <= tolerance) { continue; }
++                int split = Enumerable.Range(start + 1, end - start - 1)
++                    .MinBy(i => Math.Abs(source[i].X - worstX));
++                keep.Add(split);
++                pending.Push((start, split));
++                pending.Push((split, end));
++            }
++            return keep.Select(i => source[i].Clone()).ToList();
++        }
++
++        private static float[][] ReduceEnuPoints(float[][] data, int toleranceCents) =>
++            ReducePitchPoints(data.Select(p => new PitchPoint(p[0], p[1])).ToList(), toleranceCents)
++                .Select(p => new[] { p.X, p.Y }).ToArray();
++
++        private async void OnMenuReducePitch(object? sender, RoutedEventArgs args) {
++            if (tuning) { return; }
++            var vm = ViewModel.NotesViewModel;
++            var part = vm.Part;
++            if (part == null) { return; }
++            var notes = vm.Selection.IsEmpty ? part.notes.ToArray() : vm.Selection.ToArray();
++            var project = vm.Project;
++            var picker = ReductionPicker();
++            var dialog = new Window { Title = TuneText("reduce"), Width = 320,
++                SizeToContent = SizeToContent.Height, CanResize = false,
++                WindowStartupLocation = WindowStartupLocation.CenterOwner };
++            var body = new StackPanel { Spacing = 12, Margin = new Thickness(18) };
++            body.Children.Add(picker);
++            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
++                HorizontalAlignment = HorizontalAlignment.Right };
++            var cancel = new Button { Content = ThemeManager.GetString("button.cancel"), IsCancel = true };
++            cancel.Click += (_, _) => dialog.Close(-1);
++            var apply = new Button { Content = TuneText("reduce"), IsDefault = true };
++            apply.Click += (_, _) => dialog.Close(picker.SelectedIndex);
++            buttons.Children.Add(cancel);
++            buttons.Children.Add(apply);
++            body.Children.Add(buttons);
++            dialog.Content = body;
++            var snapshot = notes.Select(n => n.pitch).ToArray();
++            int choice = await dialog.ShowDialog<int>(RootWindow);
++            if (choice <= 0 || choice >= ReductionCents.Length || vm.Project != project || vm.Part != part ||
++                !notes.All(part.notes.Contains) || !snapshot.SequenceEqual(notes.Select(n => n.pitch))) { return; }
++            try {
++                var commands = new List<SetPitchPointsCommand>();
++                foreach (var note in notes) {
++                    var pitch = note.pitch.Clone();
++                    bool active = new[] { "scoop", "fall", "hammer", "pull", "overshoot", "rise" }
++                        .Any(x => VocalTechniques.IsEnabled(pitch, x));
++                    var original = active && pitch.techniques!.original.Count >= 2
++                        ? pitch.techniques.original : pitch.data;
++                    var reduced = ReducePitchPoints(original, ReductionCents[choice]);
++                    if (reduced.Count >= original.Count) { continue; }
++                    pitch.data = reduced;
++                    if (active) { pitch = ReapplyTunedTechniques(note, pitch); }
++                    commands.Add(new SetPitchPointsCommand(part, note, pitch));
++                }
++                if (commands.Count == 0) { return; }
++                DocManager.Inst.StartUndoGroup("command.pitch.add");
++                foreach (var command in commands) { DocManager.Inst.ExecuteCmd(command); }
++                DocManager.Inst.EndUndoGroup();
++            } catch (Exception e) {
++                await MessageBox.ShowError(RootWindow, e, TuneText("reduce"));
++            }
++        }
++
++        private static UPitch BuildTunedPitch(UNote note, float[][] data) {
++            if (data.Length > 10000 || data.Any(p => p.Length != 2 || !float.IsFinite(p[0]) || !float.IsFinite(p[1]))) {
++                throw new InvalidDataException("Invalid EnuPitch control points.");
++            }
++            var pitch = new UPitch { snapFirst = false, data = data.Select(p => new PitchPoint(p[0], p[1])).ToList(),
++                techniques = note.pitch.techniques?.Clone() };
++            return ReapplyTunedTechniques(note, pitch);
++        }
++
++        private static UPitch ReapplyTunedTechniques(UNote note, UPitch pitch) {
++            if (pitch.techniques is { } state) {
++                state.original = pitch.data.Select(p => p.Clone()).ToList();
++                state.applied = pitch.data.Select(p => p.Clone()).ToList();
++                state.originalSnapFirst = pitch.snapFirst;
++                string? active = new[] { "scoop", "fall", "hammer", "pull", "overshoot", "rise" }
++                    .FirstOrDefault(x => VocalTechniques.IsEnabled(pitch, x));
++                if (active != null) { pitch = VocalTechniques.Set(pitch, note.DurationMs, active, true); }
++            }
++            return pitch;
++        }
++
++        private static void KeepAutoPitchwriterCurve(IEnumerable<UNote> notes) {
++            // UST pitch values are already relative to the note; validation must not replace PBS.Y.
++            foreach (var note in notes) { note.pitch.snapFirst = false; }
++        }
++
++        private static readonly Regex EnuStep = new(@"sample time step:\s*(\d{1,3})%",
++            RegexOptions.CultureInvariant);
++
++        private static async Task RunTuningProcess(string[] args, Action<string> report, CancellationToken token) {
++            var script = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "AutoTuning", "run.sh"));
++            if (!File.Exists(script)) { throw new FileNotFoundException(TuneText("resources")); }
++            var info = new ProcessStartInfo("/bin/sh") {
++                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
++            };
++            info.ArgumentList.Add(script);
++            foreach (var arg in args) { info.ArgumentList.Add(arg); }
++            using var process = Process.Start(info) ?? throw new InvalidOperationException("Cannot start tuner.");
++            var stdout = process.StandardOutput.ReadToEndAsync();
++            async Task<string> ReadErrors() {
++                var tail = new Queue<string>();
++                int lastPercent = -1;
++                while (await process.StandardError.ReadLineAsync() is string line) {
++                    if (tail.Count == 24) { tail.Dequeue(); }
++                    tail.Enqueue(line);
++                    if (args[0] != "enu") { continue; }
++                    var match = EnuStep.Match(line);
++                    if (match.Success && int.TryParse(match.Groups[1].Value, out int percent) &&
++                        percent <= 100 && percent != lastPercent) {
++                        lastPercent = percent;
++                        report(string.Format(TuneText("progress"), percent));
++                    }
++                }
++                return string.Join("\n", tail);
++            }
++            var stderr = ReadErrors();
++            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
++            deadline.CancelAfter(TimeSpan.FromMinutes(30));
++            try {
++                await process.WaitForExitAsync(deadline.Token);
++                deadline.Token.ThrowIfCancellationRequested();
++            } catch (OperationCanceledException) {
++                try {
++                    if (!process.HasExited) { process.Kill(true); }
++                } catch (InvalidOperationException) when (process.HasExited) { }
++                await process.WaitForExitAsync();
++                await Task.WhenAll(stdout, stderr);
++                token.ThrowIfCancellationRequested();
++                throw new TimeoutException(TuneText("timeout"));
++            }
++            await Task.WhenAll(stdout, stderr);
++            if (process.ExitCode != 0) {
++                var detail = (await stderr) + "\n" + (await stdout);
++                throw new InvalidOperationException(TuneText("failed") + "\n" + detail[^Math.Min(detail.Length, 4000)..]);
++            }
++        }
++    }
++}
+diff --git a/OpenUtau/Controls/PianoRoll.AutoPitchwriter.cs b/OpenUtau/Controls/PianoRoll.AutoPitchwriter.cs
+new file mode 100644
+--- /dev/null
++++ b/OpenUtau/Controls/PianoRoll.AutoPitchwriter.cs
+@@ -0,0 +1,314 @@
++using System;
++using System.Collections.Generic;
++using System.Globalization;
++using System.IO;
++using System.Linq;
++using System.Text;
++using System.Text.RegularExpressions;
++using System.Threading.Tasks;
++using Avalonia;
++using Avalonia.Automation;
++using Avalonia.Controls;
++using Avalonia.Layout;
++using Avalonia.Input;
++using Avalonia.Media;
++using OpenUtau.Core.Ustx;
++using OpenUtau.Core;
++using Avalonia.Styling;
++
++namespace OpenUtau.App.Controls {
++    public partial class PianoRoll {
++        private record TemplatePoint(decimal Time, decimal Cents);
++        private record CurveTemplate(int Id, int Block, TemplatePoint[] Points, PitchPointShape[] Shapes);
++        private readonly Dictionary<int, TemplatePoint[]> curveEdits = new();
++
++        private static List<CurveTemplate> ReadCurveTemplates(string[] blocks) {
++            decimal Number(string value) => string.IsNullOrWhiteSpace(value) ? 0 :
++                decimal.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
++            var templates = new List<CurveTemplate>();
++            for (int i = 0; i < blocks.Length; i++) {
++                string Field(string key) => Regex.Match(blocks[i], $"(?m)^{key}=([^\\r\\n]*)").Groups[1].Value;
++                var start = Field("PBS");
++                if (start.Length == 0 || !int.TryParse(Field("Lyric"), out int id)) { continue; }
++                var pbs = start.Split(';');
++                var widths = Field("PBW").Split(',');
++                var offsets = Field("PBY").Split(',');
++                var points = new TemplatePoint[widths.Length + 1];
++                points[0] = new TemplatePoint(Number(pbs[0]), pbs.Length > 1 ? 10 * Number(pbs[1]) : 0);
++                for (int j = 0; j < widths.Length; j++) {
++                    points[j + 1] = new TemplatePoint(Number(widths[j]), j < offsets.Length ? 10 * Number(offsets[j]) : 0);
++                }
++                var shapes = Field("PBM").Split(',').Select(mode => mode switch {
++                    "r" => PitchPointShape.o, "s" => PitchPointShape.l, "j" => PitchPointShape.i,
++                    _ => PitchPointShape.io,
++                }).ToArray();
++                templates.Add(new CurveTemplate(id, i, points, shapes));
++            }
++            return templates.OrderBy(t => t.Id).ToList();
++        }
++
++        private static void WriteCurveTemplates(string[] blocks, List<CurveTemplate> templates,
++            Dictionary<int, TemplatePoint[]> edits, string path) {
++            string F(decimal value) => value.ToString("0.######", CultureInfo.InvariantCulture);
++            var output = (string[])blocks.Clone();
++            foreach (var template in templates) {
++                if (!edits.TryGetValue(template.Id, out var points) || points.SequenceEqual(template.Points)) { continue; }
++                var block = Regex.Replace(blocks[template.Block], @"(?m)^(PBS|PBW|PBY)=[^\r\n]*\r?\n", "");
++                int newline = block.IndexOf('\n') + 1;
++                block = block.Insert(newline, $"PBS={F(points[0].Time)};{F(points[0].Cents / 10)}\r\n" +
++                    $"PBW={string.Join(",", points.Skip(1).Select(p => F(p.Time)))}\r\n" +
++                    $"PBY={string.Join(",", points.Skip(1).Select(p => F(p.Cents / 10)))}\r\n");
++                output[template.Block] = block;
++            }
++            File.WriteAllText(path, string.Concat(output), Encoding.GetEncoding(932));
++        }
++
++        private sealed class CurvePlot : Control {
++            private const double Pad = 26;
++            private double left, right, pitchRange;
++            private int active = -1;
++            private Point anchor;
++            private Point origin;
++            public required TemplatePoint[] Points { get; init; }
++            public required PitchPointShape[] Shapes { get; init; }
++            public required Action Changed { get; init; }
++            private double WidthOfPlot => Math.Max(1, Bounds.Width - Pad * 2);
++            private double HeightOfPlot => Math.Max(1, Bounds.Height - Pad * 2);
++            private double X(double time) => Pad + (time - left) / (right - left) * WidthOfPlot;
++            private double Y(double cents) => Pad + (pitchRange - cents) / (2 * pitchRange) * HeightOfPlot;
++
++            private double[] Times() {
++                var times = new double[Points.Length];
++                double t = 0;
++                for (int i = 0; i < times.Length; i++) { times[i] = t += (double)Points[i].Time; }
++                return times;
++            }
++
++            public void Refresh() {
++                if (active < 0) {
++                    var times = Times();
++                    double lo = Math.Min(0, times[0]), hi = Math.Max(0, times[^1]);
++                    double margin = Math.Max(35, (hi - lo) * .15);
++                    left = lo - margin;
++                    right = hi + margin;
++                    pitchRange = Math.Max(100, Math.Ceiling(Points.Max(p => Math.Abs((double)p.Cents)) / 100 + 1) * 100);
++                }
++                InvalidateVisual();
++            }
++
++            public override void Render(DrawingContext context) {
++                base.Render(context);
++                context.DrawRectangle(ThemeManager.BackgroundBrush, ThemeManager.NeutralAccentPenSemi, new Rect(Bounds.Size));
++                context.DrawLine(ThemeManager.NeutralAccentPenSemi, new Point(X(0), Pad), new Point(X(0), Bounds.Height - Pad));
++                context.DrawLine(ThemeManager.NeutralAccentPenSemi, new Point(Pad, Y(0)), new Point(Bounds.Width - Pad, Y(0)));
++                void Label(string text, Point where) => context.DrawText(
++                    new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
++                        Typeface.Default, 10, ThemeManager.ForegroundBrush), where);
++                Label("0 ms", new Point(X(0) + 3, Bounds.Height - Pad + 3));
++                Label("0", new Point(9, Y(0) - 7));
++                var times = Times();
++                for (int i = 1; i < times.Length; i++) {
++                    double a = times[i - 1], b = times[i];
++                    double y0 = (double)Points[i - 1].Cents, y1 = (double)Points[i].Cents;
++                    var previous = new Point(X(a), Y(y0));
++                    var shape = i - 1 < Shapes.Length ? Shapes[i - 1] : PitchPointShape.io;
++                    for (int n = 1; n <= 24; n++) {
++                        double t = a + (b - a) * n / 24;
++                        var next = new Point(X(t), Y(MusicMath.InterpolateShape(a, b, y0, y1, t, shape)));
++                        context.DrawLine(ThemeManager.AccentPen2Thickness2, previous, next);
++                        previous = next;
++                    }
++                }
++                for (int i = 0; i < times.Length; i++) {
++                    var center = new Point(X(times[i]), Y((double)Points[i].Cents));
++                    context.DrawEllipse(i == active ? ThemeManager.AccentBrush2 : ThemeManager.BackgroundBrush,
++                        ThemeManager.AccentPen2Thickness2, center, 5, 5);
++                }
++            }
++
++            protected override void OnPointerPressed(PointerPressedEventArgs e) {
++                base.OnPointerPressed(e);
++                if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { return; }
++                var times = Times();
++                var p = e.GetPosition(this);
++                double best = 12;
++                for (int i = 0; i < times.Length; i++) {
++                    var center = new Point(X(times[i]), Y((double)Points[i].Cents));
++                    var distance = new Vector(center.X - p.X, center.Y - p.Y).Length;
++                    if (distance >= best) { continue; }
++                    best = distance;
++                    active = i;
++                }
++                if (active < 0) { return; }
++                anchor = p;
++                origin = new Point(times[active], (double)Points[active].Cents);
++                e.Pointer.Capture(this);
++                e.Handled = true;
++                InvalidateVisual();
++            }
++
++            protected override void OnPointerMoved(PointerEventArgs e) {
++                base.OnPointerMoved(e);
++                if (active < 0 || e.Pointer.Captured != this) { return; }
++                var delta = e.GetPosition(this) - anchor;
++                var times = Times();
++                double before = active == 0 ? 0 : times[active - 1];
++                double lo = active == 0 ? -3000 : before + 1;
++                double hi = active == 0 ? 3000 : before + 3000;
++                bool hasNext = active + 1 < times.Length;
++                if (hasNext) {
++                    lo = Math.Max(lo, times[active + 1] - 3000);
++                    hi = Math.Min(hi, times[active + 1] - 1);
++                }
++                if (lo > hi) { return; }
++                double time = Math.Clamp(origin.X + Math.Round(delta.X / WidthOfPlot * (right - left)), lo, hi);
++                double cents = Math.Clamp(origin.Y - Math.Round(delta.Y / HeightOfPlot * 2 * pitchRange), -2400, 2400);
++                Points[active] = new TemplatePoint((decimal)(time - before), (decimal)cents);
++                if (hasNext) {
++                    Points[active + 1] = Points[active + 1] with { Time = (decimal)(times[active + 1] - time) };
++                }
++                Changed();
++                InvalidateVisual();
++                e.Handled = true;
++            }
++
++            protected override void OnPointerReleased(PointerReleasedEventArgs e) {
++                base.OnPointerReleased(e);
++                if (active < 0 || e.Pointer.Captured != this) { return; }
++                e.Pointer.Capture(null);
++                e.Handled = true;
++            }
++
++            protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) {
++                base.OnPointerCaptureLost(e);
++                active = -1;
++                Refresh();
++            }
++        }
++
++        private Task<Dictionary<int, TemplatePoint[]>?> ChooseCurveTemplates(Window parent, List<CurveTemplate> templates) {
++            var edits = curveEdits.ToDictionary(x => x.Key, x => (TemplatePoint[])x.Value.Clone());
++            var picker = new ComboBox {
++                ItemsSource = templates.Select(t => string.Format(TuneText("candidate"), t.Id,
++                    TuneText($"curve.{t.Id}"), t.Points.Length)).ToArray(),
++                SelectedIndex = 0,
++                HorizontalAlignment = HorizontalAlignment.Stretch,
++            };
++            var rows = new StackPanel { Spacing = 5 };
++            var reset = new Button { Content = TuneText("resetcurve") };
++            var body = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
++            body.Children.Add(new Label { Content = string.Format(TuneText("candidates"), templates.Count), Target = picker });
++            body.Children.Add(picker);
++            body.Children.Add(rows);
++            body.Children.Add(reset);
++
++            var window = new Window {
++                Title = "AutoPitchwriter", Width = 455, SizeToContent = SizeToContent.Height,
++                CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
++            };
++            window.Styles.Add(new Style(x => x.OfType<NumericUpDown>().Template().OfType<TextBox>()) {
++                Setters = {
++                    new Setter(TextBox.HeightProperty, double.NaN),
++                    new Setter(TextBox.MinHeightProperty, 30d),
++                    new Setter(TextBox.MarginProperty, new Thickness(0)),
++                    new Setter(TextBox.PaddingProperty, new Thickness(8, 3)),
++                    new Setter(TextBox.VerticalAlignmentProperty, VerticalAlignment.Stretch),
++                    new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center),
++                },
++            });
++            Grid CurveRow() => new Grid { ColumnDefinitions = new ColumnDefinitions("30,*,*"), ColumnSpacing = 8 };
++            void ShowCandidate() {
++                if (picker.SelectedIndex < 0) { return; }
++                var template = templates[picker.SelectedIndex];
++                var points = edits.TryGetValue(template.Id, out var existing)
++                    ? existing : (TemplatePoint[])template.Points.Clone();
++                rows.Children.Clear();
++                var times = new NumericUpDown[points.Length];
++                var pitches = new NumericUpDown[points.Length];
++                bool fromPlot = false;
++                var plot = new CurvePlot {
++                    Height = 185,
++                    ClipToBounds = true,
++                    Points = points,
++                    Shapes = template.Shapes,
++                    Changed = () => {
++                        fromPlot = true;
++                        for (int i = 0; i < points.Length; i++) {
++                            times[i].Value = points[i].Time;
++                            pitches[i].Value = points[i].Cents;
++                        }
++                        fromPlot = false;
++                        edits[template.Id] = points;
++                    },
++                };
++                plot.Refresh();
++                rows.Children.Add(plot);
++                var header = CurveRow();
++                var timeHeader = new TextBlock { Text = TuneText("timecolumn") };
++                var pitchHeader = new TextBlock { Text = TuneText("pitchcolumn") };
++                Grid.SetColumn(timeHeader, 1);
++                Grid.SetColumn(pitchHeader, 2);
++                header.Children.Add(timeHeader);
++                header.Children.Add(pitchHeader);
++                rows.Children.Add(header);
++                for (int i = 0; i < points.Length; i++) {
++                    int index = i;
++                    var row = CurveRow();
++                    var number = new TextBlock { Text = (i + 1).ToString(), VerticalAlignment = VerticalAlignment.Center };
++                    var time = new NumericUpDown {
++                        Minimum = i == 0 ? -3000 : 1, Maximum = 3000, Value = points[i].Time,
++                        Increment = 1, FormatString = "0.######",
++                    };
++                    var pitch = new NumericUpDown {
++                        Minimum = -2400, Maximum = 2400, Value = points[i].Cents,
++                        Increment = 1, FormatString = "0.######",
++                    };
++                    AutomationProperties.SetName(time, string.Format(TuneText(i == 0 ? "curvestart" : "curveinterval"), i + 1));
++                    ToolTip.SetTip(time, string.Format(TuneText(i == 0 ? "curvestart" : "curveinterval"), i + 1));
++                    AutomationProperties.SetName(pitch, string.Format(TuneText("curvepitch"), i + 1));
++                    times[i] = time;
++                    pitches[i] = pitch;
++                    time.ValueChanged += (_, _) => {
++                        if (!fromPlot && time.Value is decimal value) {
++                            points[index] = points[index] with { Time = value };
++                            edits[template.Id] = points;
++                            plot.Refresh();
++                        }
++                    };
++                    pitch.ValueChanged += (_, _) => {
++                        if (!fromPlot && pitch.Value is decimal value) {
++                            points[index] = points[index] with { Cents = value };
++                            edits[template.Id] = points;
++                            plot.Refresh();
++                        }
++                    };
++                    Grid.SetColumn(time, 1);
++                    Grid.SetColumn(pitch, 2);
++                    row.Children.Add(number);
++                    row.Children.Add(time);
++                    row.Children.Add(pitch);
++                    rows.Children.Add(row);
++                }
++            }
++            picker.SelectionChanged += (_, _) => ShowCandidate();
++            reset.Click += (_, _) => {
++                edits.Remove(templates[picker.SelectedIndex].Id);
++                ShowCandidate();
++            };
++            var buttons = new StackPanel {
++                Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right,
++            };
++            var cancel = new Button { Content = ThemeManager.GetString("button.cancel"), IsCancel = true };
++            cancel.Click += (_, _) => window.Close(null);
++            var run = new Button { Content = TuneText("run"), IsDefault = true };
++            run.Click += (_, _) => window.Close(edits);
++            buttons.Children.Add(cancel);
++            buttons.Children.Add(run);
++            body.Children.Add(buttons);
++            window.Content = new ScrollViewer { Content = body, MaxHeight = 690 };
++            ShowCandidate();
++            window.Opened += (_, _) => picker.Focus();
++            return window.ShowDialog<Dictionary<int, TemplatePoint[]>?>(parent);
++        }
++    }
++}
+diff --git a/OpenUtau.Test/App/AutoTuningTest.cs b/OpenUtau.Test/App/AutoTuningTest.cs
+new file mode 100644
+--- /dev/null
++++ b/OpenUtau.Test/App/AutoTuningTest.cs
+@@ -0,0 +1,220 @@
++using System;
++using System.Diagnostics;
++using System.Collections;
++using System.Collections.Generic;
++using System.Text.RegularExpressions;
++using System.Linq;
++using System.IO;
++using System.Reflection;
++using System.Text;
++using OpenUtau.App.Controls;
++using OpenUtau.Classic;
++using OpenUtau.Core;
++using OpenUtau.Core.Ustx;
++using Xunit;
++
++namespace OpenUtau.App {
++    public class AutoTuningTest {
++        private const BindingFlags PrivateStatic = BindingFlags.Static | BindingFlags.NonPublic;
++
++        [Fact]
++        public void ReductionPreservesCurveAtOneMillisecondResolution() {
++            var source = Enumerable.Range(0, 101)
++                .Select(i => new PitchPoint(i * 5, (float)(1.5 * Math.Sin(i * Math.PI / 20)))).ToList();
++            var before = source.Select(p => (p.X, p.Y, p.shape)).ToArray();
++            var reduced = (List<PitchPoint>)typeof(PianoRoll).GetMethod("ReducePitchPoints", PrivateStatic)!
++                .Invoke(null, new object[] { source, 10d })!;
++            Assert.True(reduced.Count < source.Count / 2);
++            Assert.Equal(source[0].X, reduced[0].X);
++            Assert.Equal(source[^1].X, reduced[^1].X);
++            double At(List<PitchPoint> points, double x) {
++                int i = 1;
++                while (i < points.Count - 1 && x > points[i].X) { i++; }
++                var a = points[i - 1]; var b = points[i];
++                return MusicMath.InterpolateShape(a.X, b.X, a.Y, b.Y, x, a.shape);
++            }
++            for (int ms = 0; ms <= 500; ms++) {
++                Assert.InRange(Math.Abs(At(source, ms) - At(reduced, ms)) * 10, 0, 10.05);
++            }
++            Assert.Equal(before, source.Select(p => (p.X, p.Y, p.shape)));
++        }
++
++        [Fact]
++        public void ReductionKeepsPeaksAndCanBeDisabled() {
++            var source = new List<PitchPoint> {
++                new(-25, 0), new(0, 0), new(20, 20), new(40, 0), new(60, 0),
++            };
++            var method = typeof(PianoRoll).GetMethod("ReducePitchPoints", PrivateStatic)!;
++            var off = (List<PitchPoint>)method.Invoke(null, new object[] { source, 0d })!;
++            Assert.Equal(source.Select(p => (p.X, p.Y)), off.Select(p => (p.X, p.Y)));
++            var reduced = (List<PitchPoint>)method.Invoke(null, new object[] { source, 10d })!;
++            Assert.Contains(reduced, p => p.X == 20 && p.Y == 20);
++            var flat = Enumerable.Range(0, 100).Select(i => new PitchPoint(i, 0)).ToList();
++            Assert.Equal(2, ((List<PitchPoint>)method.Invoke(null, new object[] { flat, 10d })!).Count);
++        }
++
++        [Fact]
++        public void EditedCurveTemplateReachesNativeAutoPitchwriter() {
++            var resources = Environment.GetEnvironmentVariable("OPENUTAU_TEST_AUTOTUNING");
++            if (string.IsNullOrEmpty(resources)) { return; }
++            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
++            var encoding = Encoding.GetEncoding(932);
++            var temp = Directory.CreateTempSubdirectory();
++            try {
++                var templatePath = Path.Combine(temp.FullName, "pitch.ust");
++                var selection = Path.Combine(temp.FullName, "selection.tmp");
++                void Run(params string[] args) {
++                    var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
++                    start.ArgumentList.Add(Path.Combine(resources, "run.sh"));
++                    start.ArgumentList.Add(args[0]);
++                    start.ArgumentList.Add(Path.Combine(temp.FullName, "data"));
++                    foreach (var arg in args.Skip(1)) { start.ArgumentList.Add(arg); }
++                    using var proc = Process.Start(start)!;
++                    Assert.True(proc.WaitForExit(30000));
++                    Assert.Equal(0, proc.ExitCode);
++                }
++                Run("apw-prepare", templatePath);
++                var blocks = Regex.Split(File.ReadAllText(templatePath, encoding), @"(?m)(?=^\[#)");
++                var reader = typeof(PianoRoll).GetMethod("ReadCurveTemplates", PrivateStatic)!;
++                var writer = typeof(PianoRoll).GetMethod("WriteCurveTemplates", PrivateStatic)!;
++                var templates = (IList)reader.Invoke(null, new object[] { blocks })!;
++                Assert.Equal(45, templates.Count);
++                Array Points(object item) => (Array)item.GetType().GetProperty("Points")!.GetValue(item)!;
++                Assert.Equal(159, templates.Cast<object>().Sum(t => Points(t).Length));
++                var points = (Array)Points(templates[11]!).Clone();
++                var pointType = points.GetType().GetElementType()!;
++                points.SetValue(Activator.CreateInstance(pointType, 123m, -170m), 0);
++                var edits = (IDictionary)Activator.CreateInstance(writer.GetParameters()[2].ParameterType)!;
++                edits.Add(12, points);
++                writer.Invoke(null, new object[] { blocks, templates, edits, templatePath });
++                var changed = Regex.Split(File.ReadAllText(templatePath, encoding), @"(?m)(?=^\[#)");
++                Assert.Single(blocks.Zip(changed).Where(pair => pair.First != pair.Second));
++                var source = "[#SETTING]\nTempo=120\nMode2=True\n" +
++                    string.Concat(new[] { "あ", "い", "う", "え", "お", "か" }.Select((lyric, i) =>
++                        $"[#{i:D4}]\nLength=240\nLyric={lyric}\nNoteNum={60 + i}\nVelocity=100\n"));
++                File.WriteAllText(selection, source, encoding);
++                Run("apw-custom", selection, templatePath);
++                Assert.Contains("PBS=123;-17", File.ReadAllText(selection, encoding));
++            } finally {
++                temp.Delete(true);
++            }
++        }
++
++        [Fact]
++        public void AutoPitchwriterFirstPointSurvivesNoteValidation() {
++            var project = new UProject();
++            project.timeAxis.BuildSegments(project);
++            var track = new UTrack();
++            var part = new UVoicePart();
++            var previous = project.CreateNote();
++            previous.position = 0; previous.duration = 240; previous.tone = 60;
++            var note = project.CreateNote();
++            note.position = 240; note.duration = 240; note.tone = 65;
++            note.Prev = previous;
++            note.pitch.data[0].Y = -12;
++            typeof(PianoRoll).GetMethod("KeepAutoPitchwriterCurve", PrivateStatic)!
++                .Invoke(null, new object[] { new[] { note } });
++            note.Validate(new ValidateOptions(), project, track, part);
++            Assert.False(note.pitch.snapFirst);
++            Assert.Equal(-12, note.pitch.data[0].Y);
++        }
++
++        [Fact]
++        public void NativeAutoPitchwriterRoundTripsSelectedNotes() {
++            var resources = Environment.GetEnvironmentVariable("OPENUTAU_TEST_AUTOTUNING");
++            if (string.IsNullOrEmpty(resources)) { return; }
++            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
++            var project = new UProject();
++            project.tracks.Add(new UTrack());
++            project.timeAxis.BuildSegments(project);
++            var part = new UVoicePart { trackNo = 0 };
++            var lyrics = new[] { "あ", "きゃ", "う", "え", "お", "か" };
++            for (int i = 0; i < lyrics.Length; i++) {
++                var n = project.CreateNote();
++                n.position = i * 240;
++                n.duration = 240;
++                n.tone = 60 + i;
++                n.lyric = lyrics[i];
++                n.Prev = part.notes.LastOrDefault();
++                if (n.Prev != null) { n.Prev.Next = n; }
++                part.notes.Add(n);
++            }
++            var temp = Directory.CreateTempSubdirectory();
++            try {
++                foreach (var (first, last) in new[] { (0, 5), (1, 4) }) {
++                    var input = Path.Combine(temp.FullName, "selection.tmp");
++                    var selected = part.notes.Skip(first).Take(last - first + 1).ToArray();
++                    var sequence = Ust.WritePlugin(project, part, selected[0], selected[^1], input);
++                    var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
++                    foreach (var arg in new[] { Path.Combine(resources, "run.sh"), "apw",
++                        Path.Combine(temp.FullName, "data"), input }) { start.ArgumentList.Add(arg); }
++                    using var process = Process.Start(start)!;
++                    Assert.True(process.WaitForExit(30000));
++                    Assert.Equal(0, process.ExitCode);
++                    var (removed, added) = Ust.ParsePlugin(project, part, selected[0], selected[^1], sequence, input);
++                    Assert.Equal(selected, removed);
++                    Assert.Equal(selected.Select(n => (n.position, n.duration, n.tone, n.lyric)),
++                        added.Select(n => (n.position, n.duration, n.tone, n.lyric)));
++                    Assert.All(added, n => Assert.True(n.pitch.data.Count >= 2));
++                }
++            } finally {
++                temp.Delete(true);
++            }
++        }
++
++        [Fact]
++        public void EnuSelectionIncludesLeadingAndInteriorRestsWithoutEditingNotes() {
++            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
++            var project = new UProject();
++            project.timeAxis.BuildSegments(project);
++            var part = new UVoicePart();
++            var a = UNote.Create();
++            a.position = 240; a.duration = 240; a.tone = 60; a.lyric = "きゃ";
++            var b = UNote.Create();
++            b.position = 720; b.duration = 240; b.tone = 64; b.lyric = "う";
++            var temp = Directory.CreateTempSubdirectory();
++            try {
++                var path = Path.Combine(temp.FullName, "selection.tmp");
++                typeof(PianoRoll).GetMethod("WriteEnuSelection", PrivateStatic)!
++                    .Invoke(null, new object[] { path, project, part, new[] { a, b }, 0 });
++                var content = File.ReadAllText(path, Encoding.GetEncoding(932));
++                Assert.Contains("[#0000]\nLength=240\nLyric=R", content);
++                Assert.Contains("[#0001]\nLength=240\nLyric=きゃ\nNoteNum=60", content);
++                Assert.Contains("[#0002]\nLength=240\nLyric=R", content);
++                Assert.Contains("[#0003]\nLength=240\nLyric=う\nNoteNum=64", content);
++                Assert.Equal(240, a.position);
++                Assert.Equal(720, b.position);
++            } finally {
++                temp.Delete(true);
++            }
++        }
++
++        [Fact]
++        public void EnuPitchEditRetainsGainAndTechniqueAndCanBeUndone() {
++            var note = UNote.Create();
++            note.position = 0; note.duration = 480; note.tone = 64; note.lyric = "あ";
++            note.PositionMs = 0; note.EndMs = 500;
++            note.noteGain = 53;
++            note.pitch.AddPoint(new PitchPoint(-25, 0));
++            note.pitch.AddPoint(new PitchPoint(40, 0));
++            note.pitch = VocalTechniques.Set(note.pitch, note.DurationMs, "fall", true);
++            var before = note.pitch;
++            var points = new[] { new[] { -5f, -2f }, new[] { 50f, 1f }, new[] { 490f, 0f } };
++            var tuned = (UPitch)typeof(PianoRoll).GetMethod("BuildTunedPitch", PrivateStatic)!
++                .Invoke(null, new object[] { note, points })!;
++            var command = new SetPitchPointsCommand(new UVoicePart(), note, tuned);
++            command.Execute();
++            Assert.Equal(53, note.noteGain);
++            Assert.Equal(64, note.tone);
++            Assert.Equal(480, note.duration);
++            Assert.Equal("あ", note.lyric);
++            Assert.True(VocalTechniques.IsEnabled(note.pitch, "fall"));
++            Assert.Equal(-5, note.pitch.techniques!.original[0].X);
++            var off = VocalTechniques.Set(note.pitch, note.DurationMs, "fall", false);
++            Assert.Equal(3, off.data.Count);
++            Assert.Equal(50, off.data[1].X);
++            command.Unexecute();
++            Assert.Same(before, note.pitch);
++        }
++    }
++}

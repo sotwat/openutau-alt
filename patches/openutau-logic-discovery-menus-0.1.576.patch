@@ -1,0 +1,33 @@
+diff --git a/OpenUtau/ViewModels/DawIntegrationViewModel.cs b/OpenUtau/ViewModels/DawIntegrationViewModel.cs
+--- a/OpenUtau/ViewModels/DawIntegrationViewModel.cs
++++ b/OpenUtau/ViewModels/DawIntegrationViewModel.cs
+@@ -220,7 +220,15 @@
+         public async Task RefreshAsync() {
+             // Scan probes every advertised port, so it does blocking socket work even though the
+             // directory itself is tiny.
+-            var found = await Task.Run(() => finder.Scan());
++            var found = await Task.Run(() => {
++                var servers = finder.Scan();
++                if (OS.IsMacOS()) {
++                    var hostFinder = new DawServerFinder(System.IO.Path.Combine(
++                        System.IO.Path.GetTempPath(), "AUHostingService", "OpenUtau", "PluginServers"));
++                    servers.AddRange(hostFinder.Scan());
++                }
++                return servers.DistinctBy(server => server.Port).ToList();
++            });
+             int selectedPort = SelectedServer?.Port ?? 0;
+             Servers.Clear();
+             foreach (var server in found) {
+diff --git a/OpenUtau/Controls/PianoRoll.axaml b/OpenUtau/Controls/PianoRoll.axaml
+--- a/OpenUtau/Controls/PianoRoll.axaml
++++ b/OpenUtau/Controls/PianoRoll.axaml
+@@ -11,6 +11,9 @@
+         Background="Transparent" GotFocus="OnPianoRollFocus">
+   <UserControl.Styles>
+     <StyleInclude Source="/Styles/PianoRollStyles.axaml"/>
++    <Style Selector="MenuItem /template/ Popup#PART_Popup">
++      <Setter Property="ShouldUseOverlayLayer" Value="True"/>
++    </Style>
+   </UserControl.Styles>
+   <Border>
+     <Grid Margin="{Binding $parent[Window].OffScreenMargin}" PointerMoved="BackgroundPointerMoved">

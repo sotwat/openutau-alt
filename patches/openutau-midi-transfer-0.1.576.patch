@@ -1,0 +1,1569 @@
+diff --git a/OpenUtau.Core/DawIntegration/API.md b/OpenUtau.Core/DawIntegration/API.md
+index 29c966f..f2a79c5 100644
+--- a/OpenUtau.Core/DawIntegration/API.md
++++ b/OpenUtau.Core/DawIntegration/API.md
+@@ -1,6 +1,6 @@
+ # OpenUtau DAW Integration API
+ 
+-**Version 1.2 — Specification**
++**Version 1.3 — Specification**
+ 
+ This document specifies the integration contract between OpenUtau and digital audio
+ workstation (DAW) plugins. It allows an OpenUtau project to be rendered into one or more
+@@ -12,7 +12,7 @@ interpreted as described in RFC 2119.
+ 
+ | | |
+ |---|---|
+-| Current version | `1.2` |
++| Current version | `1.3` |
+ | Transport | TCP, loopback only |
+ | Control plane | newline-delimited JSON over UTF-8 |
+ | Data plane | length-prefixed raw binary frames |
+@@ -48,7 +48,7 @@ Non-goals in this version:
+ - **Audio format negotiation.** 44.1 kHz stereo is a hard limit of OpenUtau's engine
+   (`WaveFormat.CreateIeeeFloatWaveFormat(44100, 2)` in `PlaybackManager`); the wire format
+   is fixed to match and is not negotiated.
+-- MIDI input into OpenUtau (reserved for a future version, §6.3).
++- MIDI input into OpenUtau (§6.3, v1.3): the DAW records notes into the project.
+ 
+ ## 2. Roles and Topology
+ 
+@@ -100,7 +100,7 @@ The plugin publishes one JSON file per instance:
+ {
+   "port": 52341,
+   "name": "OpenUtau Bridge (Track 1)",
+-  "apiVersion": "1.2"
++  "apiVersion": "1.3"
+ }
+ ```
+ 
+@@ -196,7 +196,7 @@ are opaque correlation strings.
+   OpenUtau writes into a `.ustx` file. A plugin may persist it or re-parse it with any
+   YAML reader. It is deliberately **not** a JSON projection of the in-memory project
+   object, which would be lossy.
+-- **Response `data`:** `{ "apiVersion": "1.2" }` — the version the plugin implements.
++- **Response `data`:** `{ "apiVersion": "1.3" }` — the version the plugin implements.
+ - OpenUtau is the sole owner of the project: the baseline travels outward only and is
+   never echoed back.
+ 
+@@ -341,10 +341,112 @@ audio 13507256038857166760 3528000\n<3528000 raw bytes>
+   warning the user, once per distinct value outside a **±0.5 BPM** tolerance, that bars
+   will misalign. It never retempo-maps the project (no tempo-map sync in this version).
+ 
+-### 6.3 MIDI Input (Reserved — Not in This Version)
++### 6.3 MIDI Input — v1.3
+ 
+-A future message family (e.g. `notification:midiNotes`, `request:recordMidi`) is reserved.
+-Implementations **MUST NOT** invent wire shapes for this direction under the v1 namespace.
++The reverse direction: notes played or drawn in the DAW become notes in OpenUtau's
++project. This is **append-only** under §10 — a new message family in a new minor, not a
++change to anything in v1.0–1.2. Peers that negotiate below 1.3 never receive these kinds
++and are unaffected (§4.2 unknown-kind tolerance).
++
++#### Recording is explicit, never automatic
++
++The DAW pushes notes **only while a recording session is open**. There is no "always
++listen" mode. This is deliberate: a DAW re-sends the same notes on every playback, every
++cycle repeat and every locate, so a receiver that accepted notes continuously would
++accumulate duplicates faster than a user could clear them. Gating on an explicit session
++moves that decision to the user, who knows whether they are editing or just listening.
++
++#### `recordStart` (request) — OpenUtau → Plugin
++
++```json
++{ "trackNo": 0, "startMs": 0.0, "endMs": 16000.0 }
++```
++
++- Opens a recording session. `trackNo` is the OpenUtau track the notes belong to;
++  `startMs`/`endMs` are the target window on the shared timeline, so the plugin can
++  discard anything the DAW sends from outside it.
++- Response `data`: `{ "sessionId": "r-7", "apiVersion": "1.3" }`. `sessionId` is opaque
++  and must be echoed on every `midiNotes` for this session.
++- Opening a session while one is open is an error (`session_already_open`); the receiver
++  must send `recordStop` first.
++
++#### `midiNotes` (notification) — Plugin → OpenUtau
++
++```json
++{
++  "sessionId": "r-7",
++  "notes": [
++    { "tone": 60, "startMs": 1000.0, "durationMs": 500.0, "velocity": 100, "lyric": "la" },
++    { "tone": 64, "startMs": 1500.0, "durationMs": 500.0, "velocity": 88, "lyric": "la" }
++  ]
++}
++```
++
++- A batch of notes. Sending batches rather than one note per message keeps a chord from
++  costing a message per voice; the sender chooses the pacing and the receiver must
++  tolerate any batching, including one note per message.
++- `tone` is a MIDI note number (0–127); It maps to `UNote.tone` unchanged.
++- `startMs` is **absolute milliseconds on the shared timeline** — the same coordinate
++  `playhead`'s `positionMs` and `updatePartLayout`'s `startMs` use. `durationMs` is the
++  note's own length. The receiver converts both to ticks on its own time axis (§6.3.1).
++- `velocity` is 0–127 as the DAW sent it, or absent. OpenUtau applies it to the note's
++  velocity expression when the project defines one; absent means "leave the default".
++- `lyric` is optional. MIDI cannot carry lyrics, so a DAW-side editor has nothing to send
++  and the receiver substitutes its default placeholder (§6.3.2). A sender that has a lyric may include it.
++- Notes may arrive in any order and may overlap in time. The receiver sorts by position
++  when applying.
++- A `midiNotes` for an unknown or closed `sessionId` is dropped with a warning, not a
++  protocol error: the session may have closed while the message was in flight.
++
++#### `recordStop` (request) — OpenUtau → Plugin
++
++```json
++{ "sessionId": "r-7", "commit": true }
++```
++
++- Closes the session. `commit` false discards whatever was recorded (the user cancelled).
++- Response `data`: `{ "noteCount": 12 }` — how many notes the plugin sent during the
++  session, so OpenUtau can reconcile against what it actually applied.
++- `recordStop` for an already-closed session is not an error; it returns
++  `{ "noteCount": 0 }`.
++- **The round-trip is the synchronization point, and receivers must treat it as one.**
++  A sender's write returns as soon as its bytes are buffered, so a `recordStop` issued
++  immediately after a `midiNotes` can reach the peer while that batch is still being
++  processed. A receiver that clears its session before the round-trip completes will drop
++  those notes. Both ends must therefore keep the session installed until the response
++  arrives: TCP orders the two messages, so the response is proof that every earlier batch
++  has been handled. The reference implementation got this wrong first and dropped the
++  final batch on every stop.
++
++#### 6.3.1 Timing, and the tempo caveat
++
++Positions travel in milliseconds because that is the one coordinate both sides already
++agree on — it is what `playhead` and `updatePartLayout` use. The receiver converts with
++its own time axis (`MsPosToTickPos`), exactly as it already does for a playhead update.
++
++**This does not fix tempo mismatch.** §1 lists bidirectional tempo-map sync as a non-goal:
++a DAW whose tempo differs from OpenUtau's will place notes at musically wrong ticks, and
++neither side compensates. The `bpm` guard (§6.1) already warns the user about this, once
++per distinct mismatch. Recording is not exempt from that warning — it is more exposed to
++it than playback is, because the resulting notes are committed to the project rather than
++merely played.
++
++#### 6.3.2 Lyrics
++
++A MIDI note has no lyric. Rather than leave the field empty (which would leave notes
++unsingable until the user edited each one), the receiver substitutes its own default
++placeholder lyric. The intended workflow is that the user draws the melody in the DAW,
++then fills in real lyrics in OpenUtau, where the editor is built for it.
++
++#### 6.3.3 Applying notes
++
++Notes are applied to the target track as an undoable edit, so a mistaken recording is one
++undo away. The receiver creates the notes in the part that covers the recorded window, or
++creates a part if none does. Applying a session's notes must not disturb notes that were
++already in the project, including on a re-record of the same window: a second session
++over the same range adds notes, it does not replace them.
++
++---
+ 
+ ## 7. Synchronization Semantics
+ 
+@@ -404,6 +506,9 @@ disconnect (user)  → optional final update → "close" → teardown
+ - **Unknown-field tolerance.** Receivers **MUST** ignore fields they do not know; this is
+   what makes minor skew safe (§4.2).
+ - Version identification lives in the discovery file and the `init` response (§4.2).
++- **1.2 → 1.3:** added the MIDI-input family (§6.3): `recordStart`, `midiNotes`,
++  `recordStop`. Nothing in 1.0–1.2 changed; a 1.2 peer simply never receives these kinds,
++  and a 1.3 receiver must tolerate a peer that never sends them.
+ - **1.1 → 1.2:** `updateTracks` gained the optional per-track `singer` and `engine`
+   informational fields. Nothing else changed; 1.1 implementations interoperate unchanged.
+   The newer side **MUST** omit these two fields when the peer negotiated a minor below 2.
+@@ -485,7 +590,7 @@ A conforming plugin:
+ | Reconnect backoff | 500 ms, 1 s, 2 s | §3.1 |
+ | Playhead jitter floor | 5 ticks | §6.2 |
+ | BPM mismatch tolerance | ±0.5 | §6.2 |
+-| Protocol version | `1.2` | §4.2 |
++| Protocol version | `1.3` | §4.2 |
+ 
+ ## Appendix B — Design Notes
+ 
+diff --git a/OpenUtau.Core/DawIntegration/DawManager.cs b/OpenUtau.Core/DawIntegration/DawManager.cs
+index 69f6d70..f1c265e 100644
+--- a/OpenUtau.Core/DawIntegration/DawManager.cs
++++ b/OpenUtau.Core/DawIntegration/DawManager.cs
+@@ -255,6 +255,27 @@ private sealed class Connection {
+         private readonly SemaphoreSlim syncGate = new SemaphoreSlim(1, 1);
+         private readonly object stateLock = new object();
+ 
++        /// <summary>
++        /// The open MIDI recording session (§6.3), or null when none is open. Guarded by
++        /// <see cref="stateLock"/>. At most one at a time: the protocol refuses a second
++        /// <c>recordStart</c> while one is open, and a session belongs to one connection
++        /// because that is where the notes will arrive from.
++        /// </summary>
++        private MidiRecordSession? midiSession;
++
++        /// <summary>State of the open recording session. See <see cref="midiSession"/>.</summary>
++        private sealed class MidiRecordSession {
++            public Connection Connection = null!;
++            public string SessionId = string.Empty;
++            public int TrackNo;
++            public double StartMs;
++            public double EndMs;
++            /// <summary>Notes accumulated so far, in arrival order. Sorted on apply.</summary>
++            public readonly List<DawNote> Notes = new List<DawNote>();
++            /// <summary>How many notes the plugin says it sent, from the recordStop answer.</summary>
++            public int? ReportedCount;
++        }
++
+         /// <summary>Advertised hash → the part that produced it, so a cache miss can be re-extracted.</summary>
+         private readonly Dictionary<string, UVoicePart> hashOwners = new Dictionary<string, UVoicePart>();
+ 
+@@ -948,6 +969,14 @@ private void OnPluginNotification(Connection conn, string kind, JsonElement? pay
+                         }
+                     }
+                     break;
++                case DawMessageKind.MidiNotes:
++                    if (payload.HasValue) {
++                        var batch = payload.Value.Deserialize<MidiNotesNotification>(DawJson.Options);
++                        if (batch != null) {
++                            AccumulateMidiNotes(conn, batch);
++                        }
++                    }
++                    break;
+                 default:
+                     Log.Information($"DAW: ignoring unknown notification '{kind}'.");
+                     break;
+@@ -1000,6 +1029,204 @@ private void HandleBpm(double dawBpm) {
+             }), "bpm check");
+         }
+ 
++        // ---------------------------------------------------------------- MIDI input (§6.3)
++
++        /// <summary>
++        /// Opens a recording session on <paramref name="conn"/> and tells the plugin to start
++        /// sending notes (§6.3). Returns the session id the plugin assigned.
++        /// </summary>
++        /// <param name="windowStartMs">
++        /// The window on the shared timeline to record. Notes the DAW sends from outside it are
++        /// dropped by the receiver as well as by the plugin, since a note the user did not
++        /// record should not be trusted to a peer's good behaviour.
++        /// </param>
++        /// <exception cref="InvalidOperationException">
++        /// A session is already open. The protocol refuses a second <c>recordStart</c>; the
++        /// caller must <see cref="StopMidiRecordingAsync"/> first.
++        /// </exception>
++        public async Task<string> StartMidiRecordingAsync(
++            int trackNo, double windowStartMs, double windowEndMs,
++            CancellationToken cancellation = default, int? port = null) {
++            Connection conn;
++            lock (stateLock) {
++                if (midiSession != null) {
++                    throw new InvalidOperationException("session_already_open");
++                }
++                conn = connections.FirstOrDefault(c => c.Transport != null && (!port.HasValue || c.Server.Port == port))
++                    ?? throw new InvalidOperationException("no live DAW connection");
++            }
++            if (conn.NegotiatedMinor < 3) throw new InvalidOperationException("MIDI転写にはBridge 1.3以降が必要です。");
++            var response = await conn.Transport!.SendRequestAsync<RecordStartResponse>(
++                DawMessageKind.RecordStart,
++                new RecordStartRequest {
++                    TrackNo = trackNo,
++                    StartMs = windowStartMs,
++                    EndMs = windowEndMs,
++                },
++                cancellation: cancellation);
++            lock (stateLock) {
++                // Re-check: another caller may have opened one while this awaited.
++                if (midiSession != null) {
++                    throw new InvalidOperationException("session_already_open");
++                }
++                midiSession = new MidiRecordSession {
++                    Connection = conn,
++                    SessionId = response.SessionId,
++                    TrackNo = trackNo,
++                    StartMs = windowStartMs,
++                    EndMs = windowEndMs,
++                };
++            }
++            Log.Information($"DAW: MIDI recording session '{response.SessionId}' open on track {trackNo}.");
++            return response.SessionId;
++        }
++
++        /// <summary>
++        /// Closes the open session (§6.3) and, when <paramref name="commit"/> is true, applies
++        /// the notes it collected as one undoable edit.
++        /// </summary>
++        /// <returns>The number of notes actually applied, which is not necessarily the number
++        /// the plugin sent: notes outside the window, malformed entries and notes that could
++        /// not be placed are all dropped.</returns>
++        public async Task<int> StopMidiRecordingAsync(
++            bool commit = true, CancellationToken cancellation = default) {
++            MidiRecordSession? session;
++            lock (stateLock) {
++                session = midiSession;
++            }
++            if (session == null) {
++                return 0;
++            }
++            // The session must stay installed until the recordStop round-trip completes.
++            // Clearing it first would drop notes that are already on the wire: the sender's
++            // write returns as soon as the bytes are buffered, so a stop issued right after a
++            // midiNotes races it, and the receiver would see the batch arrive with no session
++            // to attach it to. TCP orders the two messages, and the round-trip below is the
++            // point at which every earlier batch has certainly been processed.
++            try {
++                var transport = session.Connection.Transport;
++                if (transport != null) {
++                    var response = await transport.SendRequestAsync<RecordStopResponse>(
++                        DawMessageKind.RecordStop,
++                        new RecordStopRequest { SessionId = session.SessionId, Commit = commit },
++                        cancellation: cancellation);
++                    session.ReportedCount = response.NoteCount;
++                    if (response.NoteCount != session.Notes.Count) {
++                        // Not fatal, but worth knowing: the two sides disagree about how many
++                        // notes crossed, which usually means one was dropped in flight.
++                        Log.Warning($"DAW: session '{session.SessionId}' sent {response.NoteCount} " +
++                                    $"notes but {session.Notes.Count} arrived.");
++                    }
++                }
++            } catch (Exception e) {
++                Log.Warning(e, $"DAW: stopping session '{session.SessionId}' failed; " +
++                               $"applying the {session.Notes.Count} notes already received.");
++            } finally {
++                // Now the round-trip is done, so no further batch for this session can arrive.
++                lock (stateLock) {
++                    if (ReferenceEquals(midiSession, session)) {
++                        midiSession = null;
++                    }
++                }
++            }
++            if (!commit) {
++                Log.Information($"DAW: session '{session.SessionId}' discarded ({session.Notes.Count} notes).");
++                return 0;
++            }
++            return await ApplyMidiNotesAsync(session);
++        }
++
++        /// <summary>Whether a recording session is open.</summary>
++        public bool IsMidiRecording {
++            get { lock (stateLock) { return midiSession != null; } }
++        }
++
++        /// <summary>
++        /// Collects a <c>midiNotes</c> batch into the open session (§6.3). Notes for an unknown
++        /// or closed session are dropped with a warning rather than treated as a protocol
++        /// error: the session may have closed while the message was in flight.
++        /// </summary>
++        private void AccumulateMidiNotes(Connection conn, MidiNotesNotification batch) {
++            lock (stateLock) {
++                var session = midiSession;
++                if (session == null || session.SessionId != batch.SessionId) {
++                    Log.Warning($"DAW: dropping {batch.Notes.Count} notes for unknown session " +
++                                $"'{batch.SessionId}'.");
++                    return;
++                }
++                if (!ReferenceEquals(session.Connection, conn)) {
++                    // One session belongs to one connection; notes from another are not ours.
++                    Log.Warning($"DAW: dropping notes for session '{batch.SessionId}' " +
++                                $"that arrived on a different connection.");
++                    return;
++                }
++                session.Notes.AddRange(batch.Notes);
++            }
++        }
++
++        /// <summary>
++        /// Applies a finished session's notes to the project as one undoable edit (§6.3.3).
++        /// </summary>
++        private Task<int> ApplyMidiNotesAsync(MidiRecordSession session) {
++            return OnDocumentThreadAsync(() => {
++                var project = ProjectSource();
++                var converted = DawNoteImporter.Convert(
++                    project, session.Notes, DefaultDawLyric, session.StartMs, session.EndMs);
++                if (converted.Count == 0) {
++                    Log.Information($"DAW: session '{session.SessionId}' produced no applicable notes.");
++                    return 0;
++                }
++                if (session.TrackNo < 0 || session.TrackNo >= project.tracks.Count) {
++                    Log.Warning($"DAW: session '{session.SessionId}' targets track " +
++                                $"{session.TrackNo}, which does not exist.");
++                    return 0;
++                }
++                var part = DawNoteImporter.FindTargetPart(project, session.TrackNo, converted);
++                bool create = part == null;
++                part ??= CreatePartFor(project, session.TrackNo, converted);
++                // Incoming notes are absolute, UVoicePart stores part-relative ticks.
++                foreach (var note in converted) note.position -= part.position;
++                var occupied = part.notes.Select(n => (n.position, n.tone)).ToHashSet();
++                converted.RemoveAll(n => !occupied.Add((n.position, n.tone)));
++                if (converted.Count == 0) return 0;
++                var doc = DocManager.Inst;
++                doc.StartUndoGroup();
++                try {
++                    if (create) doc.ExecuteCmd(new AddPartCommand(project, part));
++                    doc.ExecuteCmd(new AddNoteCommand(part, converted));
++                } finally {
++                    doc.EndUndoGroup();
++                }
++                Log.Information($"DAW: session '{session.SessionId}' applied {converted.Count} " +
++                                $"notes to track {session.TrackNo}.");
++                return converted.Count;
++            });
++        }
++
++        /// <summary>
++        /// Builds a part covering <paramref name="notes"/> on <paramref name="trackNo"/>.
++        /// The part starts at the first note and runs to the last note's end, so an empty
++        /// track gains exactly the recorded material and no more.
++        /// </summary>
++        private static UVoicePart CreatePartFor(UProject project, int trackNo, List<UNote> notes) {
++            int start = notes[0].position;
++            int end = notes.Max(n => n.End);
++            var part = new UVoicePart {
++                trackNo = trackNo,
++                position = start,
++                duration = Math.Max(DawNoteImporter.MinDurationTicks, end - start),
++                name = "Recorded",
++            };
++            return part;
++        }
++
++        /// <summary>
++        /// The lyric given to recorded notes that carry none. MIDI has no lyric field, so this
++        /// is the normal case; the user replaces it in OpenUtau, where the editor is built for
++        /// it (§6.3.2).
++        /// </summary>
++        public const string DefaultDawLyric = "la";
++
+         /// <summary>
+         /// End of one connection. A close we asked for stays closed; anything else climbs the
+         /// §3 backoff ladder for that connection alone.
+diff --git a/OpenUtau.Core/DawIntegration/DawMessages.cs b/OpenUtau.Core/DawIntegration/DawMessages.cs
+index 6348fc0..593974d 100644
+--- a/OpenUtau.Core/DawIntegration/DawMessages.cs
++++ b/OpenUtau.Core/DawIntegration/DawMessages.cs
+@@ -16,11 +16,16 @@ public static class DawMessageKind {
+         public const string GetAudio = "getAudio";
+         public const string UpdateTracks = "updateTracks";
+         public const string UpdateProjectInfo = "updateProjectInfo";
++        // OpenUtau -> plugin, v1.3 MIDI input (§6.3)
++        public const string RecordStart = "recordStart";
++        public const string RecordStop = "recordStop";
+         // plugin -> OpenUtau
+         public const string Ping = "ping";
+         public const string PlaybackStarted = "playbackStarted";
+         public const string Playhead = "playhead";
+         public const string Bpm = "bpm";
++        // plugin -> OpenUtau, v1.3 MIDI input (§6.3)
++        public const string MidiNotes = "midiNotes";
+     }
+ 
+     /// <summary>
+@@ -28,8 +33,8 @@ public static class DawMessageKind {
+     /// (PROTOCOL.md §4). Major mismatch refuses the connection; minor skew connects.
+     /// </summary>
+     public readonly struct DawApiVersion : IEquatable<DawApiVersion> {
+-        public const string CurrentString = "1.2";
+-        public static DawApiVersion Current => new DawApiVersion(1, 2);
++        public const string CurrentString = "1.3";
++        public static DawApiVersion Current => new DawApiVersion(1, 3);
+ 
+         public readonly int Major;
+         public readonly int Minor;
+@@ -267,4 +272,62 @@ public class PlayheadNotification {
+     public class BpmNotification {
+         [JsonPropertyName("bpm")] public double Bpm { get; set; }
+     }
++
++    /// <summary>
++    /// <c>recordStart</c> request payload (v1.3, §6.3): opens a recording session for a
++    /// window on the shared timeline. <see cref="StartMs"/> and <see cref="EndMs"/> are the
++    /// same absolute-millisecond coordinate <see cref="PlayheadNotification.PositionMs"/>
++    /// uses, so the plugin can drop notes the DAW sends from outside the window.
++    /// </summary>
++    public class RecordStartRequest {
++        [JsonPropertyName("trackNo")] public int TrackNo { get; set; }
++        [JsonPropertyName("startMs")] public double StartMs { get; set; }
++        [JsonPropertyName("endMs")] public double EndMs { get; set; }
++    }
++
++    /// <summary><c>recordStart</c> response data (v1.3).</summary>
++    public class RecordStartResponse {
++        [JsonPropertyName("sessionId")] public string SessionId { get; set; } = string.Empty;
++        [JsonPropertyName("apiVersion")] public string ApiVersion { get; set; } = string.Empty;
++    }
++
++    /// <summary>
++    /// <c>recordStop</c> request payload (v1.3, §6.3). <see cref="Commit"/> false discards
++    /// what was recorded — the user cancelled.
++    /// </summary>
++    public class RecordStopRequest {
++        [JsonPropertyName("sessionId")] public string SessionId { get; set; } = string.Empty;
++        [JsonPropertyName("commit")] public bool Commit { get; set; } = true;
++    }
++
++    /// <summary><c>recordStop</c> response data (v1.3): how many notes the plugin sent.</summary>
++    public class RecordStopResponse {
++        [JsonPropertyName("noteCount")] public int NoteCount { get; set; }
++    }
++
++    /// <summary>
++    /// One note of a <c>midiNotes</c> notification (v1.3, §6.3). <see cref="Tone"/> is a MIDI
++    /// note number and maps to <c>UNote.tone</c> unchanged. Times are absolute milliseconds on
++    /// the shared timeline; the receiver converts them to ticks on its own time axis, which
++    /// does not correct for a tempo mismatch (§6.3.1).
++    /// </summary>
++    public class DawNote {
++        [JsonPropertyName("tone")] public int Tone { get; set; }
++        [JsonPropertyName("startMs")] public double StartMs { get; set; }
++        [JsonPropertyName("durationMs")] public double DurationMs { get; set; }
++        /// <summary>0-127, or null when the sender has none and the default should stand.</summary>
++        [JsonPropertyName("velocity")] public int? Velocity { get; set; }
++        /// <summary>Optional: MIDI carries no lyric, so a DAW-side editor sends none.</summary>
++        [JsonPropertyName("lyric")] public string? Lyric { get; set; }
++    }
++
++    /// <summary>
++    /// <c>midiNotes</c> notification payload (v1.3, §6.3): a batch of recorded notes. Batches
++    /// keep a chord from costing a message per voice; a receiver must tolerate any batching,
++    /// including one note per message.
++    /// </summary>
++    public class MidiNotesNotification {
++        [JsonPropertyName("sessionId")] public string SessionId { get; set; } = string.Empty;
++        [JsonPropertyName("notes")] public List<DawNote> Notes { get; set; } = new List<DawNote>();
++    }
+ }
+diff --git a/OpenUtau.Core/DawIntegration/DawNoteImporter.cs b/OpenUtau.Core/DawIntegration/DawNoteImporter.cs
+new file mode 100644
+index 0000000..aeca7f9
+--- /dev/null
++++ b/OpenUtau.Core/DawIntegration/DawNoteImporter.cs
+@@ -0,0 +1,125 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using OpenUtau.Core.Ustx;
++
++namespace OpenUtau.Core.DawIntegration {
++    /// <summary>
++    /// Applies a batch of DAW-recorded notes to the project (PROTOCOL.md §6.3).
++    /// </summary>
++    /// <remarks>
++    /// Kept apart from <see cref="DawManager"/> so the conversion and its edge cases can be
++    /// tested without a socket, a scheduler or a document thread.
++    ///
++    /// The two things that make this more than a loop:
++    ///
++    /// 1. **Milliseconds to ticks.** Notes arrive in the one coordinate both sides share
++    ///    (§6.3.1). Converting with the project's own time axis does not correct a tempo
++    ///    mismatch — §1 lists tempo-map sync as a non-goal — so a DAW running at a different
++    ///    tempo places notes at musically wrong ticks. The existing bpm guard is the only
++    ///    warning; this code must not pretend otherwise.
++    ///
++    /// 2. **Degenerate notes.** A DAW can hand over a note with zero or negative duration
++    ///    (a stray key tap, a note shorter than the conversion's resolution). OpenUtau's
++    ///    renderer needs a positive duration, so a floor is applied rather than trusting
++    ///    the input.
++    /// </remarks>
++    public static class DawNoteImporter {
++        /// <summary>
++        /// Shortest note this will create, in ticks. A quarter of a 480-tick beat is short
++        /// enough to be inaudible as a rhythm yet long enough for the renderer to voice.
++        /// </summary>
++        public const int MinDurationTicks = 120;
++
++        /// <summary>MIDI note numbers are 0-127; anything else is a malformed payload.</summary>
++        public const int MinTone = 0;
++        public const int MaxTone = 127;
++
++        /// <summary>
++        /// Converts DAW notes to <see cref="UNote"/>s on <paramref name="project"/>'s time axis.
++        /// </summary>
++        /// <param name="defaultLyric">
++        /// Substituted when a note carries none. MIDI has no lyric field, so this is the normal
++        /// case for a DAW-side editor; the user fills in real lyrics in OpenUtau (§6.3.2).
++        /// </param>
++        /// <param name="windowStartMs">
++        /// Rejects notes before this position. The plugin is supposed to drop them, but a note
++        /// arriving from outside the session window is still a note the user did not record.
++        /// </param>
++        /// <param name="windowEndMs">Rejects notes starting at or after this position.</param>
++        /// <returns>
++        /// The notes that survived, sorted by position. Malformed entries are skipped rather
++        /// than throwing: one bad note in a batch must not discard the rest.
++        /// </returns>
++        public static List<UNote> Convert(
++            UProject project,
++            IEnumerable<DawNote> notes,
++            string defaultLyric,
++            double windowStartMs,
++            double windowEndMs) {
++            var result = new List<UNote>();
++            if (project == null || notes == null) {
++                return result;
++            }
++            foreach (var note in notes) {
++                if (note == null) {
++                    continue;
++                }
++                if (note.Tone < MinTone || note.Tone > MaxTone) {
++                    continue;
++                }
++                if (!double.IsFinite(note.StartMs) || !double.IsFinite(note.DurationMs)) {
++                    continue;
++                }
++                // Half-open window: a note starting exactly at the end belongs to the next one.
++                if (note.StartMs < windowStartMs || note.StartMs >= windowEndMs) {
++                    continue;
++                }
++                int position = Math.Max(0, project.timeAxis.MsPosToTickPos(note.StartMs));
++                int duration = project.timeAxis.MsPosToTickPos(note.StartMs + Math.Max(0, note.DurationMs)) - position;
++                if (duration < MinDurationTicks) {
++                    duration = MinDurationTicks;
++                }
++                var converted = project.CreateNote(note.Tone, position, duration);
++                converted.lyric = string.IsNullOrWhiteSpace(note.Lyric) ? defaultLyric : note.Lyric!;
++                if (note.Velocity.HasValue) {
++                    // Velocity is a note expression, not a field (see Format/VSQx.cs for the
++                    // same construction when importing a VSQx). OpenUtau's `vel` runs 0-200
++                    // with 100 as neutral, so a MIDI 0-127 value maps onto that scale with
++                    // the neutral point preserved: 64 (MIDI's own centre) becomes 100.
++                    converted.phonemeExpressions.Add(new UExpression(Format.Ustx.VEL) {
++                        index = 0,
++                        value = Math.Clamp(note.Velocity.Value, 0, 127) * 100 / 64,
++                    });
++                }
++                result.Add(converted);
++            }
++            result.Sort((a, b) => a.position.CompareTo(b.position));
++            return result;
++        }
++
++        /// <summary>
++        /// Finds the part that should receive <paramref name="notes"/> on
++        /// <paramref name="trackNo"/>, or null when the notes fall outside every part.
++        /// </summary>
++        /// <remarks>
++        /// The first note's position picks the part, and the rest follow it there. Notes
++        /// straddling two parts are not split: a recorded phrase is one musical gesture and
++        /// belongs in one place, and splitting would silently change how it is voiced.
++        /// </remarks>
++        public static UVoicePart? FindTargetPart(UProject project, int trackNo, List<UNote> notes) {
++            if (project == null || notes == null || notes.Count == 0) {
++                return null;
++            }
++            if (trackNo < 0 || trackNo >= project.tracks.Count) {
++                return null;
++            }
++            int position = notes[0].position;
++            return project.parts
++                .OfType<UVoicePart>()
++                .FirstOrDefault(part => part.trackNo == trackNo
++                    && position >= part.position
++                    && position < part.position + part.Duration);
++        }
++    }
++}
+diff --git a/OpenUtau.Test/Core/DawIntegration/DawMidiInputTest.cs b/OpenUtau.Test/Core/DawIntegration/DawMidiInputTest.cs
+new file mode 100644
+index 0000000..28e9f63
+--- /dev/null
++++ b/OpenUtau.Test/Core/DawIntegration/DawMidiInputTest.cs
+@@ -0,0 +1,271 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Threading.Tasks;
++using OpenUtau.Core.Ustx;
++using Xunit;
++
++namespace OpenUtau.Core.DawIntegration {
++    /// <summary>
++    /// The MIDI-input flow of §6.3 end to end: a real plugin-side TCP server drives
++    /// <c>recordStart → midiNotes → recordStop</c> against the shipping
++    /// <see cref="DawManager"/>, over loopback, and the notes land in the project.
++    /// </summary>
++    [Collection(DawIntegrationCollection.Name)]
++    public class DawMidiInputTest : IDisposable {
++        private readonly string directory;
++        private readonly DawTestPlugin plugin;
++        private readonly UProject project;
++        private DawManager? manager;
++        private readonly UProject previousProject;
++
++        public DawMidiInputTest() {
++            directory = Path.Combine(Path.GetTempPath(), "OpenUtauDawMidiTest", Guid.NewGuid().ToString("N"));
++            plugin = DawTestPlugin.Start("MidiInputPlugin", directory);
++            project = new UProject();
++            // v1.1 refuses to sync an unsaved project (the USTX serializer needs a FilePath for
++            // relative paths), and the connect handshake sends init before anything else.
++            project.FilePath = Path.Combine(Path.GetTempPath(), "daw-midi-input-test.ustx");
++            project.timeAxis.BuildSegments(project);
++            // Applying notes goes through DocManager.ExecuteCmd, which otherwise posts to a UI
++            // thread that does not exist here. The sink seam runs the command inline, which is
++            // the same thing the UI thread would do.
++            previousProject = DocManager.Inst.TakeProjectForTest(project);
++            DocManager.Inst.CommandSink = cmd => cmd.Execute();
++        }
++
++        public void Dispose() {
++            DocManager.Inst.CommandSink = null!;
++            DocManager.Inst.TakeProjectForTest(previousProject);
++            manager?.Dispose();
++            plugin.Dispose();
++            try {
++                if (Directory.Exists(directory)) {
++                    Directory.Delete(directory, recursive: true);
++                }
++            } catch (Exception) {
++                // A leftover temp directory is not worth failing a test over.
++            }
++        }
++
++        private async Task<DawManager> ConnectAsync() {
++            var created = new DawManager(null, null, new[] {
++                TimeSpan.FromMilliseconds(20),
++                TimeSpan.FromMilliseconds(20),
++                TimeSpan.FromMilliseconds(20),
++            }) {
++                UseTimerPump = false,
++                ProjectSource = () => project,
++            };
++            manager = created;
++            await created.ConnectAsync(plugin.Advertisement);
++            Assert.Equal(DawConnectionState.Connected, created.State);
++            return created;
++        }
++
++        private static DawNote Note(int tone, double startMs, double durationMs, int? velocity = null) =>
++            new DawNote { Tone = tone, StartMs = startMs, DurationMs = durationMs, Velocity = velocity };
++
++        /// <summary>Waits until the project holds at least this many notes, or fails on timeout.</summary>
++        private async Task WaitForNotesAsync(int expected) {
++            for (int i = 0; i < 200; i++) {
++                int count = project.parts.OfType<UVoicePart>().Sum(p => p.notes.Count);
++                if (count >= expected) {
++                    return;
++                }
++                await Task.Delay(25);
++            }
++            int actual = project.parts.OfType<UVoicePart>().Sum(p => p.notes.Count);
++            Assert.Fail($"Expected {expected} notes in the project, found {actual}.");
++        }
++
++        // ---------------------------------------------------------------- the happy path
++
++        [Fact]
++        public async Task RecordedNotesLandInTheProject() {
++            var openutau = await ConnectAsync();
++
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++            Assert.True(openutau.IsMidiRecording);
++            // §6.3: the plugin is told the track and the window.
++            Assert.Equal(0, plugin.RecordTrackNo);
++            Assert.Equal((0d, 60000d), plugin.RecordWindow);
++
++            await plugin.SendMidiNotesAsync(new[] {
++                Note(60, 1000, 500),
++                Note(62, 1500, 500),
++            });
++            int applied = await openutau.StopMidiRecordingAsync();
++
++            Assert.Equal(2, applied);
++            Assert.False(openutau.IsMidiRecording);
++            await WaitForNotesAsync(2);
++
++            var part = project.parts.OfType<UVoicePart>().Single();
++            Assert.Equal(0, part.trackNo);
++            var notes = part.notes.OrderBy(n => n.position).ToList();
++            // 1000 ms is beat 3 (tick 960) at 120 BPM in 4/4.
++            Assert.Equal(960, part.position + notes[0].position);
++            Assert.Equal(60, notes[0].tone);
++            Assert.Equal(1440, part.position + notes[1].position);
++            Assert.Equal(62, notes[1].tone);
++            // MIDI carries no lyric, so the placeholder stands (§6.3.2).
++            Assert.All(notes, n => Assert.Equal(DawManager.DefaultDawLyric, n.lyric));
++        }
++
++        [Fact]
++        public async Task NoPartCoveringTheWindowGetsOneCreated() {
++            var openutau = await ConnectAsync();
++            Assert.Empty(project.parts);
++
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++            await plugin.SendMidiNotesAsync(new[] { Note(60, 1000, 500) });
++            await openutau.StopMidiRecordingAsync();
++
++            await WaitForNotesAsync(1);
++            var part = Assert.Single(project.parts.OfType<UVoicePart>());
++            // The new part starts at the first note, not at zero, so an empty track gains
++            // exactly the recorded material.
++            Assert.Equal(960, part.position);
++            Assert.Equal(DawManager.DefaultDawLyric, part.notes.Single().lyric);
++        }
++
++        [Fact]
++        public async Task NotesGoIntoAnExistingPartRatherThanANewOne() {
++            var existing = new UVoicePart { trackNo = 0, position = 480, duration = 9600, name = "Mine" };
++            project.parts.Add(existing);
++            var openutau = await ConnectAsync();
++
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++            await plugin.SendMidiNotesAsync(new[] { Note(60, 1000, 500) });
++            await openutau.StopMidiRecordingAsync();
++
++            await WaitForNotesAsync(1);
++            Assert.Same(existing, Assert.Single(project.parts.OfType<UVoicePart>()));
++            Assert.Equal(480, Assert.Single(existing.notes).position);
++            var original = existing.notes.Single();
++            original.lyric = "きゃ";
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++            await plugin.SendMidiNotesAsync(new[] { Note(60, 1000, 500) });
++            Assert.Equal(0, await openutau.StopMidiRecordingAsync());
++            Assert.Same(original, Assert.Single(existing.notes));
++            Assert.Equal("きゃ", original.lyric);
++        }
++
++        // ---------------------------------------------------------------- session discipline
++
++        [Fact]
++        public async Task NotesForAnUnknownSessionAreDroppedNotFatal() {
++            var openutau = await ConnectAsync();
++            // No session open: the batch must be ignored, and the connection must survive it.
++            await plugin.SendMidiNotesForSessionAsync("r-nope", new[] { Note(60, 1000, 500) });
++            await Task.Delay(100);
++
++            Assert.Equal(DawConnectionState.Connected, openutau.State);
++            Assert.Empty(project.parts);
++        }
++
++        [Fact]
++        public async Task ASessionThatIsNeverOpenedProducesNothing() {
++            var openutau = await ConnectAsync();
++            // Stopping without starting is not an error; it simply applies nothing.
++            Assert.Equal(0, await openutau.StopMidiRecordingAsync());
++            Assert.Empty(project.parts);
++        }
++
++        [Fact]
++        public async Task SecondStartWhileOneIsOpenIsRefused() {
++            var openutau = await ConnectAsync();
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++
++            var error = await Assert.ThrowsAsync<InvalidOperationException>(
++                () => openutau.StartMidiRecordingAsync(0, 0, 60000));
++            Assert.Equal("session_already_open", error.Message);
++        }
++
++        [Fact]
++        public async Task CancellingDiscardsTheRecordedNotes() {
++            var openutau = await ConnectAsync();
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++            await plugin.SendMidiNotesAsync(new[] { Note(60, 1000, 500) });
++
++            int applied = await openutau.StopMidiRecordingAsync(commit: false);
++
++            Assert.Equal(0, applied);
++            // §6.3: the plugin is still told, so it stops recording either way.
++            Assert.False(plugin.SessionOpen);
++            Assert.False(plugin.LastStopCommitted);
++            Assert.Empty(project.parts);
++        }
++
++        [Fact]
++        public async Task NotesOutsideTheRecordedWindowAreDropped() {
++            var openutau = await ConnectAsync();
++            await openutau.StartMidiRecordingAsync(0, 1000, 3000);
++
++            await plugin.SendMidiNotesAsync(new[] {
++                Note(60, 100, 500),    // before the window
++                Note(62, 1500, 500),   // inside
++                Note(64, 5000, 500),   // after it
++            });
++            int applied = await openutau.StopMidiRecordingAsync();
++
++            Assert.Equal(1, applied);
++            await WaitForNotesAsync(1);
++            Assert.Equal(62, project.parts.OfType<UVoicePart>().Single().notes.Single().tone);
++        }
++
++        // ---------------------------------------------------------------- batching
++
++        [Fact]
++        public async Task SeveralBatchesAccumulateIntoOneSession() {
++            var openutau = await ConnectAsync();
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++
++            // §6.3: the sender chooses the pacing; the receiver must tolerate any batching.
++            await plugin.SendMidiNotesAsync(new[] { Note(60, 1000, 500) });
++            await plugin.SendMidiNotesAsync(new[] { Note(62, 1500, 500), Note(64, 2000, 500) });
++            await plugin.SendMidiNotesAsync(new[] { Note(65, 2500, 500) });
++            int applied = await openutau.StopMidiRecordingAsync();
++
++            Assert.Equal(4, applied);
++            await WaitForNotesAsync(4);
++        }
++
++        [Fact]
++        public async Task AChordInOneBatchIsKeptWhole() {
++            var openutau = await ConnectAsync();
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++            await plugin.SendMidiNotesAsync(new[] {
++                Note(60, 1000, 500),
++                Note(64, 1000, 500),
++                Note(67, 1000, 500),
++            });
++            int applied = await openutau.StopMidiRecordingAsync();
++
++            Assert.Equal(3, applied);
++            await WaitForNotesAsync(3);
++            var notes = project.parts.OfType<UVoicePart>().Single().notes;
++            Assert.Equal(new[] { 60, 64, 67 }, notes.Select(n => n.tone).OrderBy(t => t));
++        }
++
++        // ---------------------------------------------------------------- interaction with the rest
++
++        [Fact]
++        public async Task RecordingDoesNotDisturbTheExistingSyncFlow() {
++            var openutau = await ConnectAsync();
++            await openutau.StartMidiRecordingAsync(0, 0, 60000);
++            await plugin.SendMidiNotesAsync(new[] { Note(60, 1000, 500) });
++            await openutau.StopMidiRecordingAsync();
++
++            // The handshake messages still went out in §7 order, with the record messages
++            // interleaved where they belong.
++            var received = plugin.Received.ToArray();
++            Assert.Equal(DawMessageKind.Init, received[0]);
++            Assert.Contains(DawMessageKind.RecordStart, received);
++            Assert.Contains(DawMessageKind.RecordStop, received);
++            Assert.Equal(DawConnectionState.Connected, openutau.State);
++        }
++    }
++}
+diff --git a/OpenUtau.Test/Core/DawIntegration/DawNoteImporterTest.cs b/OpenUtau.Test/Core/DawIntegration/DawNoteImporterTest.cs
+new file mode 100644
+index 0000000..80a7c66
+--- /dev/null
++++ b/OpenUtau.Test/Core/DawIntegration/DawNoteImporterTest.cs
+@@ -0,0 +1,292 @@
++using System.Collections.Generic;
++using System.Linq;
++using Xunit;
++using OpenUtau.Core.DawIntegration;
++using OpenUtau.Core.Ustx;
++
++namespace OpenUtau.Test.Core.DawIntegration {
++    /// <summary>
++    /// Covers the DAW-note conversion in <see cref="DawNoteImporter"/> (PROTOCOL.md §6.3).
++    /// </summary>
++    /// <remarks>
++    /// The arithmetic is anchored to a known fixture: <see cref="UProject"/> starts at
++    /// 120 BPM in 4/4 with a 480-tick beat, so one beat is exactly 500 ms and one tick is
++    /// 500/480 ms. Every expected tick below is derived from that, not from running the
++    /// code and recording what it printed.
++    /// </remarks>
++    public class DawNoteImporterTest {
++        /// <summary>120 BPM, 4/4, 480 ticks per beat: one beat is 500 ms, one tick is 25/24 ms.</summary>
++        static UProject NewProject() {
++            var project = new UProject();
++            project.timeAxis.BuildSegments(project);
++            return project;
++        }
++
++        static DawNote Note(int tone, double startMs, double durationMs,
++                            int? velocity = null, string? lyric = null) =>
++            new DawNote {
++                Tone = tone,
++                StartMs = startMs,
++                DurationMs = durationMs,
++                Velocity = velocity,
++                Lyric = lyric,
++            };
++
++        // ---------------------------------------------------------------- timing
++
++        [Fact]
++        public void ConvertsMillisecondsToTicksOnTheProjectAxis() {
++            var project = NewProject();
++            // 1000 ms is beat 3, i.e. tick 960; 500 ms is one beat, i.e. 480 ticks.
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 500) }, "la", 0, 60000);
++
++            Assert.Single(notes);
++            Assert.Equal(960, notes[0].position);
++            Assert.Equal(480, notes[0].duration);
++            Assert.Equal(60, notes[0].tone);
++            Assert.NotNull(notes[0].vibrato);
++            Assert.True(notes[0].pitch.data.Count >= 2);
++        }
++
++        [Fact]
++        public void TempoChangeRescalesLaterNotes() {
++            var project = NewProject();
++            // Double the tempo at tick 0: one beat becomes 250 ms, so 1000 ms is beat 5
++            // (tick 1920), not beat 3. This is the project's own axis doing the work.
++            project.tempos = new List<UTempo> { new UTempo(0, 240) };
++            project.timeAxis.BuildSegments(project);
++
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 500) }, "la", 0, 60000);
++
++            Assert.Equal(1920, notes[0].position);
++            Assert.Equal(960, notes[0].duration);
++        }
++
++        // ---------------------------------------------------------------- window
++
++        [Fact]
++        public void DropsNotesOutsideTheRecordedWindow() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project, new[] {
++                Note(60, 100, 500),    // before the window
++                Note(62, 1000, 500),   // inside
++                Note(64, 3000, 500),   // at/after the end
++            }, "la", 500, 3000);
++
++            Assert.Equal(new[] { 62 }, notes.Select(n => n.tone));
++        }
++
++        [Fact]
++        public void WindowIsHalfOpenAtTheEnd() {
++            var project = NewProject();
++            // A note starting exactly at endMs belongs to the next window, not this one.
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 3000, 100) }, "la", 0, 3000);
++
++            Assert.Empty(notes);
++        }
++
++        // ---------------------------------------------------------------- degenerate input
++
++        [Fact]
++        public void ZeroDurationNoteGetsTheFloor() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 0) }, "la", 0, 60000);
++
++            Assert.Equal(DawNoteImporter.MinDurationTicks, notes[0].duration);
++        }
++
++        [Fact]
++        public void NegativeDurationNoteGetsTheFloor() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, -500) }, "la", 0, 60000);
++
++            Assert.Equal(DawNoteImporter.MinDurationTicks, notes[0].duration);
++        }
++
++        [Fact]
++        public void VeryShortNoteIsRaisedToTheFloorNotDropped() {
++            var project = NewProject();
++            // One tick's worth: rounds to 1 tick, which the renderer cannot voice.
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 1) }, "la", 0, 60000);
++
++            Assert.Single(notes);
++            Assert.Equal(DawNoteImporter.MinDurationTicks, notes[0].duration);
++        }
++
++        [Fact]
++        public void OutOfRangeToneIsSkippedWithoutDiscardingTheBatch() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project, new[] {
++                Note(-1, 1000, 500),
++                Note(60, 1000, 500),
++                Note(200, 1000, 500),
++            }, "la", 0, 60000);
++
++            Assert.Equal(new[] { 60 }, notes.Select(n => n.tone));
++        }
++
++        [Fact]
++        public void NaNPositionsAreSkipped() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project, new[] {
++                Note(60, double.NaN, 500),
++                Note(62, 1000, double.NaN),
++                Note(64, 1000, 500),
++            }, "la", 0, 60000);
++
++            Assert.Equal(new[] { 64 }, notes.Select(n => n.tone));
++        }
++
++        [Fact]
++        public void NegativeStartIsClampedToZero() {
++            var project = NewProject();
++            // A window can legitimately begin at 0 while a note reports a hair below it.
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, -1, 500) }, "la", -10, 60000);
++
++            Assert.Equal(0, notes[0].position);
++        }
++
++        // ---------------------------------------------------------------- lyric
++
++        [Fact]
++        public void MissingLyricBecomesThePlaceholder() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 500) }, "la", 0, 60000);
++
++            Assert.Equal("la", notes[0].lyric);
++        }
++
++        [Fact]
++        public void BlankLyricBecomesThePlaceholder() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 500, lyric: "   ") }, "la", 0, 60000);
++
++            Assert.Equal("la", notes[0].lyric);
++        }
++
++        [Fact]
++        public void SuppliedLyricIsKept() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 500, lyric: "do") }, "la", 0, 60000);
++
++            Assert.Equal("do", notes[0].lyric);
++        }
++
++        // ---------------------------------------------------------------- velocity
++
++        [Fact]
++        public void AbsentVelocityAddsNoExpression() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 500) }, "la", 0, 60000);
++
++            Assert.Empty(notes[0].phonemeExpressions);
++        }
++
++        [Fact]
++        public void MidiCentreVelocityMapsToOpenUtauNeutral() {
++            var project = NewProject();
++            // MIDI's own centre is 64; OpenUtau's `vel` is neutral at 100.
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 500, velocity: 64) }, "la", 0, 60000);
++
++            var vel = notes[0].phonemeExpressions.Single();
++            Assert.Equal(OpenUtau.Core.Format.Ustx.VEL, vel.abbr);
++            Assert.Equal(0, vel.index);
++            Assert.Equal(100, vel.value);
++        }
++
++        [Fact]
++        public void VelocityAboveMidiRangeIsClamped() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project,
++                new[] { Note(60, 1000, 500, velocity: 200) }, "la", 0, 60000);
++
++            // Clamped to 127, which is 127*100/64 = 198 on OpenUtau's scale.
++            Assert.Equal(198, notes[0].phonemeExpressions.Single().value);
++        }
++
++        // ---------------------------------------------------------------- ordering
++
++        [Fact]
++        public void NotesComeBackSortedByPosition() {
++            var project = NewProject();
++            var notes = DawNoteImporter.Convert(project, new[] {
++                Note(60, 2000, 500),
++                Note(62, 1000, 500),
++                Note(64, 1500, 500),
++            }, "la", 0, 60000);
++
++            Assert.Equal(notes.Select(n => n.position).OrderBy(x => x), notes.Select(n => n.position));
++            Assert.Equal(new[] { 62, 64, 60 }, notes.Select(n => n.tone));
++        }
++
++        [Fact]
++        public void SimultaneousNotesAreAllKept() {
++            var project = NewProject();
++            // A chord: same start, three voices.
++            var notes = DawNoteImporter.Convert(project, new[] {
++                Note(60, 1000, 500),
++                Note(64, 1000, 500),
++                Note(67, 1000, 500),
++            }, "la", 0, 60000);
++
++            Assert.Equal(3, notes.Count);
++            Assert.Equal(new[] { 60, 64, 67 }, notes.Select(n => n.tone).OrderBy(x => x));
++        }
++
++        [Fact]
++        public void EmptyBatchProducesNothing() {
++            var project = NewProject();
++            Assert.Empty(DawNoteImporter.Convert(project, new List<DawNote>(), "la", 0, 60000));
++        }
++
++        // ---------------------------------------------------------------- target part
++
++        [Fact]
++        public void FindsThePartCoveringTheFirstNote() {
++            var project = NewProject();
++            var part = new UVoicePart { trackNo = 0, position = 960, duration = 960 };
++            project.parts.Add(part);
++
++            var notes = new List<UNote> { new UNote { position = 1000, duration = 100 } };
++            Assert.Same(part, DawNoteImporter.FindTargetPart(project, 0, notes));
++        }
++
++        [Fact]
++        public void FindsNoPartWhenTheNotesFallOutsideEveryPart() {
++            var project = NewProject();
++            project.parts.Add(new UVoicePart { trackNo = 0, position = 0, duration = 480 });
++
++            var notes = new List<UNote> { new UNote { position = 5000, duration = 100 } };
++            Assert.Null(DawNoteImporter.FindTargetPart(project, 0, notes));
++        }
++
++        [Fact]
++        public void IgnoresPartsOnOtherTracks() {
++            var project = NewProject();
++            project.tracks.Add(new UTrack("Track2"));
++            project.parts.Add(new UVoicePart { trackNo = 1, position = 0, duration = 9600 });
++
++            var notes = new List<UNote> { new UNote { position = 100, duration = 100 } };
++            Assert.Null(DawNoteImporter.FindTargetPart(project, 0, notes));
++        }
++
++        [Fact]
++        public void OutOfRangeTrackHasNoPart() {
++            var project = NewProject();
++            var notes = new List<UNote> { new UNote { position = 0, duration = 100 } };
++            Assert.Null(DawNoteImporter.FindTargetPart(project, 99, notes));
++        }
++    }
++}
+diff --git a/OpenUtau.Test/Core/DawIntegration/DawRealPluginMidiTest.cs b/OpenUtau.Test/Core/DawIntegration/DawRealPluginMidiTest.cs
+new file mode 100644
+index 0000000..fa2f72b
+--- /dev/null
++++ b/OpenUtau.Test/Core/DawIntegration/DawRealPluginMidiTest.cs
+@@ -0,0 +1,130 @@
++using System;
++using System.IO;
++using System.Linq;
++using System.Threading.Tasks;
++using OpenUtau.Core.Ustx;
++using Xunit;
++
++namespace OpenUtau.Core.DawIntegration {
++    /// <summary>
++    /// The MIDI-input flow (§6.3) against the real C++ plugin, not a stand-in.
++    ///
++    /// This is the test that matters for this feature. The C++ suite drives its session against a
++    /// fake OpenUtau and the C# suite drives <see cref="DawManager"/> against a fake plugin; two
++    /// implementations that each agree with their own fake can still disagree with each other,
++    /// and a wire format is exactly where they would.
++    ///
++    /// Opt-in, because it needs the C++ plugin built and running:
++    ///
++    /// <code>
++    /// bridge-host --dir /tmp/bridge-live --rate 44100 --notes 4 --note-spacing 0.5 --note-length 0.25
++    /// OPENUTAU_BRIDGE_DISCOVERY=/tmp/bridge-live dotnet run --project OpenUtau.Test
++    /// </code>
++    ///
++    /// Skipped when that variable is unset, so CI and everyday runs are unaffected.
++    /// </summary>
++    [Collection(DawIntegrationCollection.Name)]
++    public class DawRealPluginMidiTest : IDisposable {
++        private readonly UProject previousProject;
++        private DawManager? manager;
++
++        public DawRealPluginMidiTest() {
++            previousProject = DocManager.Inst.TakeProjectForTest(BuildProject());
++            // Applying notes goes through DocManager.ExecuteCmd, which otherwise posts to a UI
++            // thread that does not exist here.
++            DocManager.Inst.CommandSink = cmd => cmd.Execute();
++        }
++
++        public void Dispose() {
++            DocManager.Inst.CommandSink = null!;
++            DocManager.Inst.TakeProjectForTest(previousProject);
++            manager?.Dispose();
++        }
++
++        /// <summary>
++        /// One empty track. Recording into an empty track is the case that also exercises part
++        /// creation, and nothing here needs rendered audio: this test is about notes crossing the
++        /// wire, not about the audio plane.
++        /// </summary>
++        private static UProject BuildProject() {
++            var built = new UProject();
++            built.FilePath = Path.Combine(Path.GetTempPath(), "daw-real-midi.ustx");
++            built.tracks.Clear();
++            built.tracks.Add(new UTrack("Record") { TrackNo = 0, Volume = 0, Pan = 0 });
++            built.timeAxis.BuildSegments(built);
++            return built;
++        }
++
++        [Fact]
++        public async Task RealPluginRecordsNotesIntoTheProject() {
++            string? directory = Environment.GetEnvironmentVariable("OPENUTAU_BRIDGE_DISCOVERY");
++            if (string.IsNullOrEmpty(directory)) {
++                Assert.Skip(
++                    "Set OPENUTAU_BRIDGE_DISCOVERY to a running bridge-host's discovery directory " +
++                    "to run this live recording test.");
++            }
++            Assert.True(Directory.Exists(directory), $"No such directory: {directory}");
++
++            // Discovery is exercised for real: the file was written by the C++ side, and this is
++            // the shipping scanner reading it.
++            var servers = new DawServerFinder(directory!).Scan();
++            var server = Assert.Single(servers);
++            Assert.True(server.IsCompatible, $"Advertised api {server.Info.ApiVersion}.");
++            // The feature only exists from 1.3 on; a lower minor means the plugin is stale.
++            Assert.True(DawApiVersion.TryParse(server.Info.ApiVersion, out var advertised));
++            Assert.True(advertised.Minor >= 3,
++                $"The bridge advertises {server.Info.ApiVersion}, which has no MIDI input (§6.3).");
++
++            var project = DocManager.Inst.Project;
++            manager = new DawManager(null, null, null) {
++                UseTimerPump = false,
++                ProjectSource = () => project,
++            };
++            await manager.ConnectAsync(server);
++            Assert.Equal(DawConnectionState.Connected, manager.State);
++
++            // A window wide enough to contain wherever the host's transport happens to be.
++            // bridge-host plays forward from process start, so by the time this connects its
++            // position is however many seconds it has been running - not something this test can
++            // predict. A narrow window would filter out every note and look like a protocol
++            // failure. In real use the window is the region the user selected, so it brackets the
++            // transport by construction.
++            const double windowStartMs = 0;
++            const double windowEndMs = 3_600_000;
++            var sessionId = await manager.StartMidiRecordingAsync(0, windowStartMs, windowEndMs);
++            Assert.False(string.IsNullOrEmpty(sessionId));
++
++            // Let the host play into the session for long enough to cross several note
++            // boundaries, then stop once. Stopping immediately would close the session within a
++            // block or two of opening it, so at most one note-on could land - and a note-on whose
++            // note-off never arrives is closed at the window's end, which is a legitimate but
++            // unrepresentative result to assert against.
++            await Task.Delay(TimeSpan.FromSeconds(3));
++            int applied = await manager.StopMidiRecordingAsync();
++
++            Assert.True(applied > 0,
++                "No notes arrived from the real plugin. Is bridge-host running with --notes?");
++
++            var part = Assert.Single(project.parts.OfType<UVoicePart>());
++            Assert.Equal(0, part.trackNo);
++            Assert.Equal(applied, part.notes.Count);
++            // The pattern ascends from middle C and repeats every cycle, so tones are a run
++            // starting at 60 that may wrap: a recording longer than one cycle sees 60 again.
++            // Asserting the whole sequence would pin the test to how many cycles happened to
++            // elapse, which is timing, not protocol.
++            var tones = part.notes.Select(n => n.tone).OrderBy(t => t).ToList();
++            Assert.All(tones, t => Assert.InRange(t, 60, 71));
++            Assert.Contains(60, tones);
++            // MIDI carries no lyric, so every note gets the placeholder (§6.3.2).
++            Assert.All(part.notes, n => Assert.Equal(DawManager.DefaultDawLyric, n.lyric));
++            // Positions ascend with the pattern. The same tone recurs across cycles, so the
++            // check is that notes are spread out in time rather than all stacked at one point.
++            var positions = part.notes.Select(n => n.position).OrderBy(p => p).ToList();
++            Assert.True(positions.Last() > positions.First(),
++                "The recorded notes are all at one position, so timing was lost in transit.");
++
++            await manager.DisconnectAsync();
++            Assert.False(manager.IsConnected);
++        }
++    }
++}
+diff --git a/OpenUtau.Test/Core/DawIntegration/DawTestPlugin.cs b/OpenUtau.Test/Core/DawIntegration/DawTestPlugin.cs
+index 34c1a22..7ebfbe6 100644
+--- a/OpenUtau.Test/Core/DawIntegration/DawTestPlugin.cs
++++ b/OpenUtau.Test/Core/DawIntegration/DawTestPlugin.cs
+@@ -39,6 +39,45 @@ public sealed class DawTestPlugin : IDisposable {
+         /// <summary>What this plugin answers <c>init</c> with. Set before connecting to test §4.</summary>
+         public string ApiVersion { get; set; } = DawApiVersion.CurrentString;
+ 
++        // --- MIDI recording (§6.3) ---
++        /// <summary>The session id handed out by the last <c>recordStart</c>.</summary>
++        public string SessionId { get; private set; } = string.Empty;
++        /// <summary>Whether a recording session is currently open.</summary>
++        public bool SessionOpen { get; private set; }
++        /// <summary>The window the last <c>recordStart</c> asked for.</summary>
++        public (double StartMs, double EndMs) RecordWindow { get; private set; }
++        /// <summary>The track the last <c>recordStart</c> named.</summary>
++        public int RecordTrackNo { get; private set; }
++        /// <summary>The <c>commit</c> flag the last <c>recordStop</c> carried.</summary>
++        public bool LastStopCommitted { get; private set; }
++        /// <summary>How many notes were sent during the current session, for the stop answer.</summary>
++        public int NotesSentThisSession { get; private set; }
++        private int sessionCounter;
++
++        /// <summary>
++        /// Sends a <c>midiNotes</c> batch for the open session (§6.3). Fails loudly rather than
++        /// sending notes for a session that was never opened, which is the mistake the test is
++        /// usually trying to rule out.
++        /// </summary>
++        public Task SendMidiNotesAsync(IEnumerable<DawNote> notes) {
++            if (!SessionOpen) {
++                throw new InvalidOperationException("No recording session is open.");
++            }
++            var list = notes.ToList();
++            NotesSentThisSession += list.Count;
++            return Transport!.SendNotificationAsync(DawMessageKind.MidiNotes, new MidiNotesNotification {
++                SessionId = SessionId,
++                Notes = list,
++            });
++        }
++
++        /// <summary>Sends a <c>midiNotes</c> batch under an arbitrary session id.</summary>
++        public Task SendMidiNotesForSessionAsync(string sessionId, IEnumerable<DawNote> notes) =>
++            Transport!.SendNotificationAsync(DawMessageKind.MidiNotes, new MidiNotesNotification {
++                SessionId = sessionId,
++                Notes = notes.ToList(),
++            });
++
+         public string Name { get; }
+         public int Port { get; }
+         public string DiscoveryPath { get; }
+@@ -148,6 +187,31 @@ await request.RespondAsync(DawResult.Ok(new UpdatePartLayoutResponse {
+                             .ToList(),
+                     }));
+                     break;
++                case DawMessageKind.RecordStart: {
++                    // §6.3: hand back a session id the client must echo on every midiNotes.
++                    var start = request.ReadPayload<RecordStartRequest>();
++                    RecordWindow = (start.StartMs, start.EndMs);
++                    RecordTrackNo = start.TrackNo;
++                    SessionId = $"r-{++sessionCounter}";
++                    SessionOpen = true;
++                    NotesSentThisSession = 0;
++                    Received.Enqueue(request.Kind);
++                    await request.RespondAsync(DawResult.Ok(new RecordStartResponse {
++                        SessionId = SessionId,
++                        ApiVersion = DawApiVersion.CurrentString,
++                    }));
++                    break;
++                }
++                case DawMessageKind.RecordStop: {
++                    var stop = request.ReadPayload<RecordStopRequest>();
++                    SessionOpen = false;
++                    LastStopCommitted = stop.Commit;
++                    Received.Enqueue(request.Kind);
++                    await request.RespondAsync(DawResult.Ok(new RecordStopResponse {
++                        NoteCount = NotesSentThisSession,
++                    }));
++                    break;
++                }
+                 default:
+                     Received.Enqueue(request.Kind);
+                     await request.RespondAsync(DawResult.Fail($"Unsupported request '{request.Kind}'."));
+diff --git a/OpenUtau/Views/DawIntegrationDialog.axaml b/OpenUtau/Views/DawIntegrationDialog.axaml
+index e612dd2..28c6b56 100644
+--- a/OpenUtau/Views/DawIntegrationDialog.axaml
++++ b/OpenUtau/Views/DawIntegrationDialog.axaml
+@@ -4,14 +4,14 @@
+         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+         xmlns:vm="using:OpenUtau.App.ViewModels"
+         x:DataType="vm:DawIntegrationViewModel"
+-        mc:Ignorable="d" Width="680" Height="480" MinWidth="560" MinHeight="360"
++        mc:Ignorable="d" Width="680" Height="570" MinWidth="560" MinHeight="460"
+         x:Class="OpenUtau.App.Views.DawIntegrationDialog"
+         Icon="/Assets/open-utau.ico"
+         Title="{DynamicResource dawintegration.caption}"
+         WindowStartupLocation="CenterOwner">
+   <!-- Outer grid hosts the dialog content and, above it, the floating guide overlay. -->
+   <Grid>
+-    <Grid Margin="10" RowDefinitions="Auto,1*,Auto,Auto">
++    <Grid Margin="10" RowDefinitions="Auto,1*,Auto,Auto,Auto">
+       <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+         <TextBlock Text="{DynamicResource dawintegration.hint}"
+                    TextWrapping="Wrap" VerticalAlignment="Center"/>
+@@ -39,7 +39,24 @@
+ 
+       <TextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+ 
+-      <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" Margin="0,10,0,0"
++      <StackPanel Grid.Row="3" Spacing="6" Margin="0,10,0,0">
++        <TextBlock FontWeight="Bold" Text="MIDI転写"/>
++        <StackPanel Orientation="Horizontal" Spacing="6">
++          <TextBlock Text="転写先" VerticalAlignment="Center"/>
++          <ComboBox x:Name="MidiTrack" Width="146"/>
++          <TextBlock Text="開始小節" VerticalAlignment="Center"/>
++          <NumericUpDown x:Name="MidiFrom" Minimum="1" Maximum="9999" Value="1" Width="100" FormatString="0"/>
++          <TextBlock Text="終了小節" VerticalAlignment="Center"/>
++          <NumericUpDown x:Name="MidiTo" Minimum="1" Maximum="9999" Value="8" Width="100" FormatString="0"/>
++        </StackPanel>
++        <TextBlock x:Name="MidiHint" TextWrapping="Wrap" Text="接続したBridgeを選び、転写開始を押してからDAWで再生してください。"/>
++        <StackPanel Orientation="Horizontal" Spacing="8">
++          <Button x:Name="MidiBegin" Content="転写開始" Click="BeginMidi"/>
++          <Button x:Name="MidiApply" Content="ノートを追加" IsEnabled="False" Click="FinishMidi"/>
++          <Button x:Name="MidiCancel" Content="取り消す" IsEnabled="False" Click="FinishMidi"/>
++        </StackPanel>
++      </StackPanel>
++      <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="10" Margin="0,10,0,0"
+                   HorizontalAlignment="Right">
+         <Button Content="{DynamicResource dawintegration.refresh}" Click="OnRefresh"
+                 IsEnabled="{Binding !IsBusy}"/>
+diff --git a/OpenUtau/Views/DawIntegrationDialog.axaml.cs b/OpenUtau/Views/DawIntegrationDialog.axaml.cs
+index f046511..6ad4db9 100644
+--- a/OpenUtau/Views/DawIntegrationDialog.axaml.cs
++++ b/OpenUtau/Views/DawIntegrationDialog.axaml.cs
+@@ -1,3 +1,4 @@
++using System.Linq;
+ using System;
+ using Avalonia.Controls;
+ using Avalonia.Input;
+@@ -26,9 +27,58 @@ public DawIntegrationDialog() {
+ 
+         protected override void OnOpened(EventArgs e) {
+             base.OnOpened(e);
++            MidiTrack.ItemsSource = DocManager.Inst.Project.tracks.Select((t,i) => $"{i+1}  {t.TrackName}").ToArray();
++            MidiTrack.SelectedIndex = 0;
+             Refresh();
+         }
+ 
++        bool busyMidi;
++        bool capturing;
++        void MidiControls(bool busy) {
++            busyMidi = busy;
++            MidiTrack.IsEnabled = MidiFrom.IsEnabled = MidiTo.IsEnabled = MidiBegin.IsEnabled = !busy && !capturing;
++            MidiApply.IsEnabled = MidiCancel.IsEnabled = !busy && capturing;
++        }
++        async void BeginMidi(object sender, RoutedEventArgs e) {
++            if (DataContext is not DawIntegrationViewModel vm || vm.SelectedServer is not { IsConnected: true } server) {
++                MidiHint.Text = "一覧で接続済みのBridgeを選択してください。";
++                return;
++            }
++            int start = (int)(MidiFrom.Value ?? 0), end = (int)(MidiTo.Value ?? 0);
++            if (start < 1 || end < start || MidiTrack.SelectedIndex < 0) {
++                MidiHint.Text = "転写先と小節の範囲を確認してください。";
++                return;
++            }
++            MidiControls(true);
++            try {
++                var axis = DocManager.Inst.Project.timeAxis;
++                await DawManager.Inst.StartMidiRecordingAsync(MidiTrack.SelectedIndex,
++                    axis.TickPosToMsPos(axis.BarBeatToTickPos(start - 1, 0)),
++                    axis.TickPosToMsPos(axis.BarBeatToTickPos(end, 0)), port: server.Port);
++                capturing = true;
++                MidiHint.Text = "DAWで対象範囲を再生し、停止後に「ノートを追加」を押してください。";
++            } catch (Exception ex) {
++                MidiHint.Text = ex.Message;
++            } finally { MidiControls(false); }
++        }
++        async void FinishMidi(object sender, RoutedEventArgs e) {
++            MidiControls(true);
++            try {
++                bool apply = sender == MidiApply;
++                int count = await DawManager.Inst.StopMidiRecordingAsync(apply);
++                MidiHint.Text = !apply ? "転写を取り消しました。" : count > 0 ? $"{count}音を追加しました。⌘Zで元に戻せます。" : "追加できる音がありません。範囲・重複・接続を確認してください。";
++            } catch (Exception ex) {
++                MidiHint.Text = ex.Message;
++            } finally { capturing = false; MidiControls(false); }
++        }
++        protected override void OnClosing(WindowClosingEventArgs e) {
++            base.OnClosing(e);
++            if (busyMidi || capturing) {
++                e.Cancel = true;
++                MidiHint.Text = "転写を完了するか、取り消してから閉じてください。";
++            }
++        }
++
+         protected override void OnClosed(EventArgs e) {
+             // Drops the manager's event handlers; the connection itself is unaffected.
+             (DataContext as DawIntegrationViewModel)?.Dispose();

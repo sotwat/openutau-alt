@@ -1,0 +1,187 @@
+diff --git a/OpenUtau.Core/Ustx/UTrack.cs b/OpenUtau.Core/Ustx/UTrack.cs
+--- a/OpenUtau.Core/Ustx/UTrack.cs
++++ b/OpenUtau.Core/Ustx/UTrack.cs
+@@ -12,6 +12,7 @@
+         public string renderer;
+         public string resampler;
+         public string wavtool;
++        public string vocoder;
+ 
+         [YamlIgnore] public IRenderer Renderer { get; set; }
+         [YamlIgnore] public IResampler Resampler { get; set; }
+@@ -63,6 +64,7 @@
+                 renderer = renderer,
+                 resampler = resampler,
+                 wavtool = wavtool,
++                vocoder = vocoder,
+             };
+         }
+     }
+diff --git a/OpenUtau.Core/Pipeline/PhraseSource.cs b/OpenUtau.Core/Pipeline/PhraseSource.cs
+--- a/OpenUtau.Core/Pipeline/PhraseSource.cs
++++ b/OpenUtau.Core/Pipeline/PhraseSource.cs
+@@ -376,6 +376,7 @@
+         public readonly IRenderer Renderer;
+         public readonly string Resampler;
+         public readonly string Wavtool;
++        public readonly string Vocoder;
+         public readonly ClassicSinger ClassicSinger;
+         public readonly bool ModpSupported;
+ 
+@@ -420,6 +421,7 @@
+             Renderer = track.RendererSettings.Renderer;
+             Resampler = track.RendererSettings.resampler;
+             Wavtool = track.RendererSettings.wavtool;
++            Vocoder = track.RendererSettings.vocoder;
+             ClassicSinger = Singer as ClassicSinger;
+             ModpSupported = track.TryGetExpDescriptor(project, Format.Ustx.MODP, out var modp)
+                 && Renderer.SupportsExpression(modp);
+diff --git a/OpenUtau.Core/Render/RenderPhrase.cs b/OpenUtau.Core/Render/RenderPhrase.cs
+--- a/OpenUtau.Core/Render/RenderPhrase.cs
++++ b/OpenUtau.Core/Render/RenderPhrase.cs
+@@ -206,6 +206,7 @@
+ 
+         internal readonly IRenderer renderer;
+         public readonly string wavtool;
++        public readonly string vocoder;
+ 
+         /// <summary>
+         /// The [startMs, endMs) range (absolute ms) of the rendered phrase
+@@ -239,6 +240,7 @@
+             singer = source.Singer;
+             renderer = source.Renderer;
+             wavtool = source.Wavtool;
++            vocoder = source.Vocoder;
+             timeAxis = source.Axis;
+ 
+             position = source.PartPosition + phrasePhonemes.First().Position;
+@@ -564,6 +566,7 @@
+                     writer.Write(singer.Id);
+                     writer.Write(renderer?.ToString() ?? "");
+                     writer.Write(wavtool ?? "");
++                    if (!string.IsNullOrEmpty(vocoder)) { writer.Write(vocoder); }
+                     writer.Write(timeAxis.Timestamp);
+                     foreach (var phone in phones) {
+                         writer.Write(phone.hash);
+diff --git a/OpenUtau.Core/DiffSinger/DiffSingerRenderer.cs b/OpenUtau.Core/DiffSinger/DiffSingerRenderer.cs
+--- a/OpenUtau.Core/DiffSinger/DiffSingerRenderer.cs
++++ b/OpenUtau.Core/DiffSinger/DiffSingerRenderer.cs
+@@ -204,7 +204,9 @@
+                 throw new Exception("Invalid dsconfig.yaml. Please ensure that dsconfig.yaml contains keys \"vocoder\", \"acoustic\" and \"phonemes\".");
+             }
+ 
+-            var vocoder = singer.getVocoder();
++            string? overridePath = DiffSingerVocoder.Options.FindPath(phrase.vocoder);
++            using var overrideVocoder = overridePath == null ? null : new DsVocoder(overridePath);
++            var vocoder = overrideVocoder ?? singer.getVocoder();
+             //mel specification validity checks
+             //num_mel_bins must be a sane vocoder value. This is a hard-coded
+             //upper bound (see DsVocoderConfig.MaxMelBins): voicebank authors
+@@ -514,6 +516,15 @@
+             }
+             DiffSingerCache.Validate(acousticOutputs);
+             Tensor<float> mel = acousticOutputs.First().AsTensor<float>().Clone();
++            if (overrideVocoder != null && mel.Dimensions[0] != 1) {
++                var standardMel = new DenseTensor<float>(new[] { 1, mel.Dimensions[1], mel.Dimensions[2] });
++                for (int frame = 0; frame < mel.Dimensions[1]; ++frame) {
++                    for (int bin = 0; bin < mel.Dimensions[2]; ++bin) {
++                        standardMel[0, frame, bin] = mel[0, frame, bin];
++                    }
++                }
++                mel = standardMel;
++            }
+             //mel transforms for different mel base
+             if (vocoder.mel_base != singer.dsConfig.mel_base) {
+                 float k;
+diff --git a/OpenUtau.Core/DiffSinger/DiffSingerVocoder.cs b/OpenUtau.Core/DiffSinger/DiffSingerVocoder.cs
+--- a/OpenUtau.Core/DiffSinger/DiffSingerVocoder.cs
++++ b/OpenUtau.Core/DiffSinger/DiffSingerVocoder.cs
+@@ -1,9 +1,27 @@
+ ﻿using System;
+ using System.IO;
++using OpenUtau.Core.Util;
+ using K4os.Hash.xxHash;
+ using Microsoft.ML.OnnxRuntime;
+ 
+ namespace OpenUtau.Core.DiffSinger {
++    public static class DiffSingerVocoder {
++        public static class Options {
++            public const string Chiaki = "chiaki_vocoder_2026.11.1";
++
++            public static string? FindPath(string? id) {
++                if (id != Chiaki) { return null; }
++                var path = Path.Combine(PathManager.Inst.DependencyPath, id);
++                if (File.Exists(Path.Combine(path, "vocoder.yaml"))) { return path; }
++                if (id == Chiaki) {
++                    path = Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Vocoders", id);
++                    if (File.Exists(Path.Combine(path, "vocoder.yaml"))) { return path; }
++                }
++                return null;
++            }
++        }
++    }
++
+     public class DsVocoder : IDisposable {
+         public string Location;
+         public DsVocoderConfig config;
+diff --git a/OpenUtau/ViewModels/TrackSettingsViewModel.cs b/OpenUtau/ViewModels/TrackSettingsViewModel.cs
+--- a/OpenUtau/ViewModels/TrackSettingsViewModel.cs
++++ b/OpenUtau/ViewModels/TrackSettingsViewModel.cs
+@@ -12,6 +12,11 @@
+ 
+ namespace OpenUtau.App.ViewModels {
+     partial class TrackSettingsViewModel : ViewModelBase {
++        public bool HasVocoder => Track.RendererSettings.renderer == Renderers.DIFFSINGER;
++        public string[] Vocoders { get; }
++        [Reactive] public partial string? Vocoder { get; set; }
++
++
+         public UTrack Track { get; private set; }
+         public ObservableCollectionExtended<IResampler> Resamplers => resamplers;
+         [Reactive] public partial IResampler? Resampler { get; set; }
+@@ -45,6 +50,12 @@
+         public TrackSettingsViewModel(UTrack track) {
+             ToolsManager.Inst.Initialize();
+             Track = track;
++            var ids = new[] { Core.DiffSinger.DiffSingerVocoder.Options.Chiaki };
++            var labels = new[] { "Chiaki" };
++            Vocoders = new[] { "Singer default" }.Concat(labels.Where((_, i) =>
++                Core.DiffSinger.DiffSingerVocoder.Options.FindPath(ids[i]) != null)).ToArray();
++            Vocoder = ids.Select((id, i) => (id, label: labels[i]))
++                .FirstOrDefault(option => option.id == track.RendererSettings.vocoder).label ?? Vocoders[0];
+             if (!string.IsNullOrEmpty(Track.RendererSettings.renderer)) {
+                 var renderer = Track.RendererSettings.renderer;
+                 resamplers.AddRange(ToolsManager.Inst.Resamplers);
+@@ -132,6 +143,18 @@
+                 string? id = Graph.Id;
+                 Core.ExpressionGraph.ExpressionGraphEdits.Apply(project, draft => draft.TrackOverrides[index] = id);
+             }
++            if (HasVocoder) {
++                var updated = Track.RendererSettings.Clone();
++                updated.vocoder = Vocoder switch {
++                    "Chiaki" => Core.DiffSinger.DiffSingerVocoder.Options.Chiaki,
++                    _ => string.Empty,
++                };
++                if (updated.vocoder != (Track.RendererSettings.vocoder ?? string.Empty)) {
++                    DocManager.Inst.StartUndoGroup("command.track.setting");
++                    DocManager.Inst.ExecuteCmd(new TrackChangeRenderSettingCommand(project, Track, updated));
++                    DocManager.Inst.EndUndoGroup();
++                }
++            }
+             if (Renderers.CLASSIC != Track.RendererSettings.renderer) {
+                 return;
+             }
+diff --git a/OpenUtau/Views/TrackSettingsDialog.axaml b/OpenUtau/Views/TrackSettingsDialog.axaml
+--- a/OpenUtau/Views/TrackSettingsDialog.axaml
++++ b/OpenUtau/Views/TrackSettingsDialog.axaml
+@@ -32,6 +32,10 @@
+         <Button Grid.Column="2" Content="{DynamicResource dialogs.tracksettings.setasdefault}"
+                 HorizontalAlignment="Stretch" Command="{Binding SetDefaultWavtool}"/>
+       </Grid>
++      <StackPanel IsVisible="{Binding HasVocoder}">
++        <TextBlock Text="Vocoder"/>
++        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Vocoders}" SelectedItem="{Binding Vocoder}"/>
++      </StackPanel>
+       <TextBlock Text="{DynamicResource tracks.expressiongraph}" IsVisible="{Binding HasRenderer}"/>
+       <ComboBox HorizontalAlignment="Stretch" IsVisible="{Binding HasRenderer}"
+                 ItemsSource="{Binding Graphs}"

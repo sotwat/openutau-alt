@@ -1,0 +1,21 @@
+# Build trees
+build/
+build-*/
+cmake-build-*/
+out/
+dist/
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.user
+CMakeUserPresets.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local OpenUtau source and verification logs
+openutau-source/
+*-build.log
