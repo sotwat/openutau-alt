@@ -4,7 +4,7 @@
 
 ```sh
 security find-identity -v -p codesigning
-archive=OpenUtau-Logic-AU-v0.1.0-macos-arm64-setup.zip
+archive=OpenUtau-Alt-v0.1.0-macos-arm64-setup.zip
 OU_IDENTITY='Developer ID Application: 名前 (Team ID)' bash scripts/sign_candidate.sh "dist/$archive"
 python3 tests/test_macos_distribution.py "dist/signed/$archive"
 ```

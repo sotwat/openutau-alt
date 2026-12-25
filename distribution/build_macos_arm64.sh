@@ -58,7 +58,6 @@ setup="$stage/セットアップ.app"
 resources="$setup/Contents/Resources"
 if [ -n "${PLUS_BASE_ZIP:-}" ]; then
     ditto -xk "$PLUS_BASE_ZIP" "$staging_root"
-    [ -d "$stage" ] || mv "$staging_root/OpenUtau-Logic-AU-v0.1.0-macos-arm64-setup" "$stage"
     codesign --verify --deep --strict "$setup"
     app="$resources/payload/OpenUtau.app"
     ditto "$repo/build/plus/osx-arm64/." "$app/Contents/MacOS/"

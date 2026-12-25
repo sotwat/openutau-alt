@@ -44,8 +44,9 @@
 
 ## 検証範囲
 
-- Apple Silicon Macで本体、専用USTX、AU検証、実AUの初期化とMIDI転写開始・取り消し、CLAPとVST3の同時ロードを確認。Logic Proの専用プロジェクトで120 BPM・48 kHz・24ビット・4秒のバウンスを保存と再起動の前後で比較しました。Synthesizer V Studio ProでSV1向けSVPの5音を確認し、SV2形式は再読み込みテストのみ実施しました。
-- WindowsとLinuxのx64・ARM64はクロスビルドです。実行ファイルとライブラリのCPU種別、プラグインのエクスポート、ZIPの整合性を検査しました。実機起動とDAW内動作は未確認です。LinuxのBridgeは専用GUIを持たず、ホストのパラメーター操作を使います。Apple Silicon用の外部自動調声ツールとセットアップは含みません。
+- Apple Silicon Macで本体、専用USTX、AU検証（`auval -v aumu OuBg OuBr`）、CLAPとVST3のロード、WebGPU（DiffSingerピッチモデル読み込み）を確認。0.1.577.8 Alphaベースの完成版とLogic Pro 13.0.1の専用プロジェクト（`VerifyA.logicx`・`VerifyB.logicx`、48 kHz・24ビット・オフラインバウンス）で、転送・保存・両アプリ終了・Logic単体再起動後の復元（保存前後相関 `1.000000`・全チェックポイント遅延 `+0 smp`・末尾無音）、歌詞・テンポ変更時の再合成（変更後 `0.99903`・旧音声 `-0.01214`）、別プロジェクト間の分離（A↔A `0.99940`・B↔B `0.99914`・A↔B `0.013`〜`0.016`）を確認しました。Synthesizer V Studio ProでSV1向けSVPの5音を確認し、SV2形式は再読み込みテストのみ実施しています。
+- GitHub Actions（Windows x64・macOS arm64・Linux x64）でC++ブリッジのビルド・テスト（142/142）・Steinberg VST3バリデーター、公式0.1.577.8 Alphaソースへのパッチ適用、`OpenUtau.UiTest`（22/22）、主要`OpenUtau.Test`（320件中319成功・ENUNU実サーバー未起動1件スキップ＋属性・オフライン単体12/12）、実ネイティブ`bridge-host`とのライブ`DawIntegration`（96/96）、本体publish・主要ネイティブライブラリ存在確認・`--help`起動を確認しています。macOSでは加えてネイティブ中継テストとピンチ補助の回帰テスト（保存パネル100回）を実行しています。
+- WindowsとLinuxの配布ZIP（x64・ARM64）はクロスビルドです。実行ファイルとライブラリのCPU種別、プラグインのエクスポート、VST3バンドル配置（Windows ARM64は `Contents/arm64-win/`）、ZIPの整合性を検査しました。物理Windows・Linux端末でのGUI起動とDAW内動作は未確認です。LinuxのBridgeは専用GUIを持たず、ホストのパラメーター操作を使います。Apple Silicon用の外部自動調声ツールとセットアップは含みません。
 - macOS版はアドホック署名です。セットアップZIPの名前は OpenUtau-Alt で始まります。
 
 ## ビルド

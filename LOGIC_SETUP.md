@@ -44,20 +44,6 @@ python3 tests/test_native_relay.py build/openutau-bridge-relay
 
 AUv2のビルドには`clap-wrapper`がAppleのAudioUnitSDKを取得します。配布ZIP内のAUと中継はアドホック署名です。Developer IDによる署名・公証は行っていません。導入スクリプトはハッシュ照合後、配置した3項目だけのquarantine属性を解除します。配布先のmacOSとLogicでの最終確認が必要です。
 
-2026-09-26の確認: `OpenUtauTest.logicx`でAUを挿入し、OpenUtau v0.1.570.9-alphaの保存済み`tell your world.ustx`を接続しました。Logicのテンポを150 BPMに合わせて再生し、音源トラックとStereo Outのレベルメーターに音声信号を確認しました。中継をLaunchAgentに切り替えた後も再接続でき、プロジェクト情報の再受信をログで確認しました。AU検証、C++テスト、ローカル中継のテストも通過しました。
-
-同日追記: `/Applications/OpenUtau.app`も公式v0.1.570.9-alphaに更新しました。公式DMGのSHA-256をGitHub Releasesの値と照合し、両アプリの実行ファイルと`OpenUtau.dll`が一致することを確認しました。通常版は「OpenUtau v0.1.570.9 (alpha)」として起動し、「DAW Integration...」メニューが表示されました。旧アプリと更新前の設定は`~/Applications/OpenUtau Backups/`に保存しました。
-
-配布版追記: Python不要のネイティブ中継に切り替えました。このMacのLogic Pro 12.3.1でAUが中継に接続し、OpenUtauのDAW Integration画面でAPI 1.2 Compatibleから「Connected to 1 plugin(s).」へ移行することを確認しました。別のMacでの実機検証は未実施です。
-
-2026-09-27追記: `/Applications/OpenUtau Alt.app`を公式0.1.570.11-alphaへ更新。DMG SHA-256 `9b0e95b7eb1782b2e5401d2731914c869c8b13058bf9a76411cc80fc5f72d864`を公式リリースの値と照合。起動画面の版表示と「DAW Integration...」メニューを確認し、起動時に更新通知は表示されなかった。ブリッジAUの`auval`、C++テスト、リレーのテストは合格。新しい版とLogic Proとの実接続は未確認。配布ZIPのSHA-256は`04691266721570203bdb879cff93c163dee4ea881699f451b1c2dd32fd0f5d86`。
-
-2026-09-28追記: 更新通知の再発を確認。共通設定に旧`Beta=true`が残ると起動時に`Channel=alpha`が`beta`へ上書きされることがOpenUtau公式ソースで判明。両アプリを公式0.1.570.12-alphaへ更新し、`Beta=false`、`Channel=alpha`へ修正。通常版を起動して更新通知が出ないことを確認。配布インストーラも旧`Beta`を無効に変更した。
-
-同日追記: 旧OpenUtauアプリ本体7つをゴミ箱へ移動。`/Applications`、`~/Applications`、Downloads、Desktop、Documentsで残るOpenUtauアプリは上記2つのみ。音源、譜面、設定、配布ZIPは変更していません。
-
-2026-10-04追記: macOSの生のタッチイベントから指の移動を取得する方式へ変更し、ユーザーが横ピンチの時間軸ズームと縦ピンチの音程軸ズームを個別に確認。公式0.1.572.1-alphaへ移植。OpenUtau Altは起動時の自動更新チェックを無効にし、公式版による改造部分の上書きを防ぐ。通常のOpenUtau.appは公式最新版。
-
 ## ノートごとの音量（2026-10-21）
 
 ノートを選択し、右側の「音符のプロパティ → 基本 → 音量（%）」で数値またはスライダーを変更します。100%が元の音量、0%が無音、上限は200%です。複数選択にも対応し、Command＋Zで戻せます。
