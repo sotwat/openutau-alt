@@ -130,7 +130,12 @@ jobs:
             -class OpenUtau.Test.PlusTest \
             -class 'OpenUtau.Core.DiffSinger*' \
             -class 'OpenUtau.Test.HarmGen*' \
-            -class 'OpenUtau.App.*' \
+            -class OpenUtau.App.AppTest \
+            -class OpenUtau.App.AudioPitchTest \
+            -class OpenUtau.App.AutoTuningTest \
+            -class OpenUtau.App.ExternalProjectFilesTest \
+            -class OpenUtau.App.TrackPinchTest \
+            -class OpenUtau.App.TransposePreviewTest \
             -class OpenUtau.Classic.PortraitFallbackTest \
             -class OpenUtau.Classic.UntunedUstExportTest \
             -class OpenUtau.Classic.VoicebankLoaderTest \
@@ -152,6 +157,12 @@ jobs:
             -noColor -parallelMode none
           dotnet run --no-build --project _openutau_src/OpenUtau.Test -- \
             -method OpenUtau.Core.Util.YamlValidatorTest.EveryKeyHasADescription \
+            -method OpenUtau.App.UtauVAutoPitchTest.SeparatedSelectionsKeepUnselectedNotesAndCurveSamples \
+            -method OpenUtau.App.UtauVAutoPitchTest.RestraintRemovesDetuningWithoutFlatteningAllExpression \
+            -method OpenUtau.App.UtauVAutoPitchTest.RestraintCentersEachNoteAndBoundsOctaveSizedSpikes \
+            -method OpenUtau.App.UtauVAutoPitchTest.RestrainedApplicationPreservesSelectionAndUndo \
+            -method OpenUtau.App.UtauVAutoPitchTest.CanceledPredictionDoesNotLoadOrApplyAnything \
+            -method OpenUtau.App.UtauVAutoPitchTest.InvalidModelArchiveIsRejectedBeforeInstallation \
             -noColor -parallelMode none
           disc=$(mktemp -d "$PWD/build/live.XXXXXX")
           if [ "${RUNNER_OS}" = "Windows" ]; then

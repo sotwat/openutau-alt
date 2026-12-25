@@ -10753,6 +10753,28 @@ index 0000000..b671885
 +        }
 +    }
 +}
+diff --git a/OpenUtau.Core/Util/CudaGpuDetector.cs b/OpenUtau.Core/Util/CudaGpuDetector.cs
+index 7b59850..9de0cc8 100644
+--- a/OpenUtau.Core/Util/CudaGpuDetector.cs
++++ b/OpenUtau.Core/Util/CudaGpuDetector.cs
+@@ -41,7 +41,7 @@ public static bool IsCudaAvailable() {
+ 
+                 return major >= 12;
+             } catch (DllNotFoundException ex) {
+-                Log.Error($"[CUDA DETECTOR] libcuda.so not found: {ex.Message}");
++                Log.Debug($"[CUDA DETECTOR] libcuda.so not found: {ex.Message}");
+                 return false;
+             } catch (Exception ex) {
+                 Log.Error($"[CUDA DETECTOR] Exception in IsCudaAvailable: {ex}");
+@@ -58,7 +58,7 @@ public static bool IsCuDnnAvailable() {
+ 
+                 return major >= 9;
+             } catch (DllNotFoundException ex) {
+-                Log.Error($"[CUDA DETECTOR] libcudnn.so not found: {ex.Message}");
++                Log.Debug($"[CUDA DETECTOR] libcudnn.so not found: {ex.Message}");
+                 return false;
+             } catch (Exception ex) {
+                 Log.Error($"[CUDA DETECTOR] Exception in IsCuDnnAvailable: {ex}");
 diff --git a/OpenUtau.Core/Util/GlobalHotkeyCommands.cs b/OpenUtau.Core/Util/GlobalHotkeyCommands.cs
 new file mode 100644
 index 0000000..b0ccf4b
@@ -13549,10 +13571,10 @@ index 0000000..ee58894
 +}
 diff --git a/OpenUtau.Test/App/ExternalProjectFilesTest.cs b/OpenUtau.Test/App/ExternalProjectFilesTest.cs
 new file mode 100644
-index 0000000..59c43ab
+index 0000000..94e6371
 --- /dev/null
 +++ b/OpenUtau.Test/App/ExternalProjectFilesTest.cs
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,52 @@
 +using System;
 +using System.Collections.Generic;
 +using System.IO;
@@ -13576,19 +13598,22 @@ index 0000000..59c43ab
 +            var queue = new ExternalProjectFiles();
 +            var seen = new List<string>();
 +            var gate = new TaskCompletionSource();
-+            await queue.Enqueue(new[] { "/tmp/first.ustx" });
++            var first = Path.Combine(Path.GetTempPath(), "first.ustx");
++            var second = Path.Combine(Path.GetTempPath(), "second.mid");
++            var third = Path.Combine(Path.GetTempPath(), "third.midi");
++            await queue.Enqueue(new[] { first });
 +            Assert.Empty(seen);
 +            var ready = queue.Ready(async files => {
 +                seen.AddRange(files);
 +                if (seen.Count == 1) { await gate.Task; }
 +            });
-+            await queue.Enqueue(new[] { "/tmp/second.mid" });
++            await queue.Enqueue(new[] { second });
 +            Assert.Single(seen);
 +            gate.SetResult();
 +            await ready;
-+            Assert.Equal(new[] { "/tmp/first.ustx", "/tmp/second.mid" }, seen);
-+            await queue.Enqueue(new[] { "/tmp/third.midi" });
-+            Assert.Equal("/tmp/third.midi", seen.Last());
++            Assert.Equal(new[] { first, second }, seen);
++            await queue.Enqueue(new[] { third });
++            Assert.Equal(third, seen.Last());
 +        }
 +
 +        [Fact]
@@ -13596,8 +13621,8 @@ index 0000000..59c43ab
 +            var queue = new ExternalProjectFiles();
 +            var seen = new List<string[]>();
 +            await queue.Ready(files => { seen.Add(files); return Task.CompletedTask; });
-+            await queue.Enqueue(new[] { "/tmp/a.ust", "/tmp/b.UST" });
-+            await queue.Enqueue(new[] { "/tmp/a.ustx", "/tmp/b.mid" });
++            await queue.Enqueue(new[] { Path.Combine(Path.GetTempPath(), "a.ust"), Path.Combine(Path.GetTempPath(), "b.UST") });
++            await queue.Enqueue(new[] { Path.Combine(Path.GetTempPath(), "a.ustx"), Path.Combine(Path.GetTempPath(), "b.mid") });
 +            Assert.Equal(new[] { 2, 1, 1 }, seen.Select(files => files.Length));
 +        }
 +    }
@@ -14059,10 +14084,10 @@ index 0000000..90833a3
 +}
 diff --git a/OpenUtau.Test/Classic/UntunedUstExportTest.cs b/OpenUtau.Test/Classic/UntunedUstExportTest.cs
 new file mode 100644
-index 0000000..86d1370
+index 0000000..3ce0420
 --- /dev/null
 +++ b/OpenUtau.Test/Classic/UntunedUstExportTest.cs
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,62 @@
 +using System;
 +using System.IO;
 +using System.Linq;
@@ -14106,8 +14131,10 @@ index 0000000..86d1370
 +                Assert.Contains("Modulation=0", text);
 +                Assert.Contains("Tempo=150", text);
 +                Assert.Contains("Lyric=R", text);
-+                using var reader = new StreamReader(path, Encoding.GetEncoding("shift_jis"));
-+                var restored = Ust.Load(reader, path);
++                UProject restored;
++                using (var reader = new StreamReader(path, Encoding.GetEncoding("shift_jis"))) {
++                    restored = Ust.Load(reader, path);
++                }
 +                var restoredPart = Assert.IsType<UVoicePart>(Assert.Single(restored.parts));
 +                Assert.Equal(part.notes.Select(n => (n.position, n.duration, n.tone, n.lyric)),
 +                    restoredPart.notes.Select(n => (n.position, n.duration, n.tone, n.lyric)));
