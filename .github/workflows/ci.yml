@@ -149,6 +149,8 @@ jobs:
             -class OpenUtau.Core.Util.VocalTechniquesTest \
             -class OpenUtau.Plugins.JaVcvJsTest \
             -class OpenUtau.Plugins.JsPhonemizerTest \
+            -noColor -parallelMode none
+          dotnet run --no-build --project _openutau_src/OpenUtau.Test -- \
             -method OpenUtau.Core.Util.YamlValidatorTest.EveryKeyHasADescription \
             -noColor -parallelMode none
           disc=$(mktemp -d "$PWD/build/live.XXXXXX")

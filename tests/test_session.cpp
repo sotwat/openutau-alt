@@ -1209,7 +1209,8 @@ TEST_CASE("MIDI stop sends pending notes before its acknowledgement, cancel disc
         auto nextMessage = [&]() {
             auto msg = peer.ReadControl();
             for (int n = 0; n < 8 && msg.kind == ControlKind::Notification &&
-                    (msg.name == kind::kPlayhead || msg.name == kind::kPlaybackStarted); ++n) {
+                    (msg.name == kind::kPlayhead || msg.name == kind::kPlaybackStarted ||
+                     msg.name == kind::kBpm); ++n) {
                 msg = peer.ReadControl();
             }
             return msg;
