@@ -3,12 +3,16 @@
 #include "hash.h"
 #include "log.h"
 
+#if defined(_WIN32) && !defined(NOMINMAX)
+#define NOMINMAX
+#endif
 #include <CDSPResampler.h>
 
 #include <bit>
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <unordered_set>

@@ -62,12 +62,24 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --target openutau-vst-bridge_all bridge-tests bridge-host
 
+      - name: Build macOS relay
+        if: runner.os == 'macOS'
+        run: cmake --build build --config Release --target openutau-bridge-relay
+
       - name: Test
         # The suite opens real loopback sockets and writes real discovery files, so a green run
         # here means the protocol works on this platform rather than only that it compiled.
         # Verbose because ctest sees one test: without it, doctest's own count of what actually
         # ran on this platform never reaches the log.
         run: ctest --test-dir build --build-config Release --output-on-failure --verbose
+
+      - name: Test macOS relay and pinch window scope
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python3 tests/test_native_relay.py build/openutau-bridge-relay
+          clang -fobjc-arc -fblocks -framework AppKit -arch arm64 tests/test_pinch_window_scope.m -o build/test_pinch_window_scope
+          build/test_pinch_window_scope
 
       - name: Validate the VST3
         # Steinberg's own host, built from the SDK that clap-wrapper already fetched during
@@ -87,6 +99,93 @@ jobs:
           runner=$(find build/validator/bin -type f \( -name validator -o -name validator.exe \) | head -1)
           echo "Validating $bundle with $runner"
           "$runner" "$bundle"
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Prepare patched OpenUtau 0.1.577.8 Alpha source
+        shell: bash
+        run: |
+          mkdir -p _openutau_src
+          git -C _openutau_src init
+          git -C _openutau_src config core.autocrlf false
+          git -C _openutau_src remote add origin https://github.com/openutau/OpenUtau.git
+          git -C _openutau_src fetch --depth 1 origin c5a847be108eb406f83d8d4ca7b24b2433bebbc4
+          git -C _openutau_src checkout --detach FETCH_HEAD
+          OPENUTAU_SOURCE="$PWD/_openutau_src" sh scripts/prepare_plus.sh
+
+      - name: Build and run OpenUtau.UiTest
+        shell: bash
+        run: |
+          dotnet build _openutau_src/OpenUtau.UiTest -p:NuGetAudit=false -v:minimal
+          dotnet run --no-build --project _openutau_src/OpenUtau.UiTest -- -noColor -parallelMode none
+
+      - name: Build and run OpenUtau.Test (with live bridge-host)
+        shell: bash
+        run: |
+          dotnet build _openutau_src/OpenUtau.Test -p:NuGetAudit=false -v:minimal
+          dotnet run --no-build --project _openutau_src/OpenUtau.Test -- \
+            -class OpenUtau.Test.PlusTest \
+            -class 'OpenUtau.Core.DiffSinger*' \
+            -class 'OpenUtau.Test.HarmGen*' \
+            -class 'OpenUtau.App.*' \
+            -class OpenUtau.Classic.PortraitFallbackTest \
+            -class OpenUtau.Classic.UntunedUstExportTest \
+            -class OpenUtau.Classic.VoicebankLoaderTest \
+            -class OpenUtau.Core.Coeiroink.CoeiroinkKanaTest \
+            -class OpenUtau.Core.Coeiroink.CoeiroinkPhonemizerTest \
+            -class OpenUtau.Core.Coeiroink.CoeiroinkTimelineTest \
+            -class 'OpenUtau.Core.Enunu*' \
+            -class OpenUtau.Core.Format.MusicXMLTest \
+            -class OpenUtau.Core.Format.SvpTest \
+            -class OpenUtau.Core.OnnxRuntimeVersionTest \
+            -class OpenUtau.Core.Pipeline.NoteGainTest \
+            -class OpenUtau.Core.PitchWriteEquivalenceTest \
+            -class OpenUtau.Core.SineFallbackTest \
+            -class OpenUtau.Core.TimeAxisTest \
+            -class OpenUtau.Core.Util.DirectLyricInputTest \
+            -class OpenUtau.Core.Util.VocalTechniquesTest \
+            -class OpenUtau.Plugins.JaVcvJsTest \
+            -class OpenUtau.Plugins.JsPhonemizerTest \
+            -method OpenUtau.Core.Util.YamlValidatorTest.EveryKeyHasADescription \
+            -noColor -parallelMode none
+          disc=$(mktemp -d "$PWD/build/live.XXXXXX")
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            host="$PWD/build/Release/bridge-host.exe"
+            disc_env=$(cygpath -w "$disc")
+          else
+            host="$PWD/build/bridge-host"
+            disc_env="$disc"
+          fi
+          "$host" --dir "$disc_env" --rate 44100 --notes 4 --loop 4 >build/live-host.log 2>&1 &
+          host_pid=$!
+          trap 'kill "$host_pid" 2>/dev/null || :' EXIT
+          for i in $(seq 1 50); do
+            ls "$disc"/*.json >/dev/null 2>&1 && break
+            sleep 0.1
+          done
+          ls "$disc"/*.json
+          OPENUTAU_BRIDGE_DISCOVERY="$disc_env" dotnet run --no-build --project _openutau_src/OpenUtau.Test -- \
+            -class 'OpenUtau.Core.DawIntegration.*' \
+            -noColor -parallelMode none
+
+      - name: Publish and smoke-test OpenUtau Alt editor
+        shell: bash
+        run: |
+          case "${RUNNER_OS}" in
+            Windows) rid=win-x64; exe=OpenUtau.exe; libs="worldline.dll onnxruntime.dll SDL3.dll libSkiaSharp.dll" ;;
+            macOS) rid=osx-arm64; exe=OpenUtau; libs="libworldline.dylib libonnxruntime.dylib libonnxruntime_providers_webgpu.dylib libSDL3.dylib libSkiaSharp.dylib" ;;
+            Linux) rid=linux-x64; exe=OpenUtau; libs="libworldline.so libonnxruntime.so libSDL3.so libSkiaSharp.so" ;;
+          esac
+          OPENUTAU_SOURCE="$PWD/_openutau_src" PLUS_BUILD_DIR="$PWD/build/plus" bash scripts/publish_plus.sh "$rid"
+          out="$PWD/build/plus/$rid"
+          test -f "$out/$exe"
+          for lib in $libs; do
+            test -f "$out/$lib" || { echo "Missing native library: $lib" >&2; exit 1; }
+          done
+          "$out/$exe" --help
 
       - name: Collect the built plugins
         if: always()

@@ -37,7 +37,7 @@ class NativeRelayTest(unittest.TestCase):
                             time.sleep(0.01)
                         self.assertEqual(len(advertisements), 1)
                         info = json.loads(advertisements[0].read_text())
-                        self.assertEqual(info["apiVersion"], "1.2")
+                        self.assertEqual(info["apiVersion"], "1.3")
                         with socket.create_connection(("127.0.0.1", info["port"])) as editor:
                             plugin.settimeout(2)
                             editor.settimeout(2)

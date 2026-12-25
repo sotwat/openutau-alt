@@ -184,15 +184,16 @@ index cbe0716..bc87a42 100644
              }
              // Insert tempo changes.
 diff --git a/OpenUtau.Core/Classic/VoicebankConfig.cs b/OpenUtau.Core/Classic/VoicebankConfig.cs
-index ccd62d6..cbfb399 100644
+index ccd62d6..2a7dd70 100644
 --- a/OpenUtau.Core/Classic/VoicebankConfig.cs
 +++ b/OpenUtau.Core/Classic/VoicebankConfig.cs
-@@ -52,7 +52,8 @@ public class VoicebankConfig {
+@@ -51,8 +51,9 @@ public class VoicebankConfig {
+         public string Image;
          [Description("Portrait image shown in the piano roll, relative to the voicebank folder.")]
          public string Portrait;
++        public const float DefaultPortraitOpacity = 0.67f;
          [Description("Opacity of the portrait, from 0 (transparent) to 1 (opaque).")]
 -        public float PortraitOpacity = 0.67f;
-+        public const float DefaultPortraitOpacity = 0.67f;
 +        public float PortraitOpacity = DefaultPortraitOpacity;
          [Description("Height in pixels the portrait is scaled to. 0 scales portraits taller than 800 pixels down to 800.")]
          public int PortraitHeight = 0;

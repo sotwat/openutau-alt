@@ -104,6 +104,9 @@ if (WIN32)
     # Winsock. PUBLIC because the tests link the implementation directly and open a real
     # loopback socket to exercise the framing end to end.
     target_link_libraries(${PROJECT_NAME}-impl PUBLIC ws2_32)
+    # Prevent <windows.h> (pulled in by r8brain and platform headers) from defining min/max macros
+    # that clash with std::min, std::max, and std::numeric_limits::max().
+    target_compile_definitions(${PROJECT_NAME}-impl PUBLIC NOMINMAX)
 endif()
 
 # The plugin window: native controls per platform — Win32 common controls, AppKit, and

@@ -26,7 +26,8 @@ def bundle(rid,tmp):
         add(dml/'bin'/(cpu+'-win')/'DirectML.dll',app/'DirectML.dll')
         for f in ['LICENSE.txt','ThirdPartyNotices.txt']:add(dml/f,root/'Licenses'/('DirectML-'+f))
     base=B/('w-'+arch)/'assets' if win else B/('l-'+arch)
-    platform=arch+'-'+os
+    # VST3 spec uses arm64-win on Windows ARM64 and uname machine (aarch64/x86_64) on Linux.
+    platform='arm64-win' if win and cpu=='arm64' else arch+'-'+os
     binary='OpenUtau Bridge'+('.vst3' if win else '.so')
     vst=root/'VST3/OpenUtau Bridge.vst3/Contents'/platform/binary
     clap=root/'CLAP/OpenUtau Bridge.clap'

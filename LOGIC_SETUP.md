@@ -10,9 +10,9 @@
 
 ## 別のApple Silicon Macへの導入
 
-[GitHubの公開リリース](https://github.com/sotwat/openutau-alt/releases)からApple Silicon用のセットアップZIPを取得し、展開して「セットアップ.app」を開きます。ターミナル操作は不要です。AUの登録・検証、中継の起動まで自動で行い、成功を確認できた場合だけ完了を表示します。ピンチ対応OpenUtau Alt、AU音源、中継がユーザー領域に入り、既存ファイルはバックアップされます。詳しい条件と署名に関する注意はZIP内の`README.md`を参照してください。Intel Mac向けではありません。
+[GitHubの公開リリース](https://github.com/sotwat/openutau-alt/releases)からApple Silicon用のセットアップZIPを取得し、展開して「セットアップ.app」を開きます。ターミナル操作は不要です。AUの登録・検証、中継の起動まで自動で行い、成功を確認できた場合だけ完了を表示します。ピンチ対応OpenUtau Alt、AU音源、中継がユーザー領域に入り、既存ファイルはバックアップされます。詳しい条件と署名に関する注意はZIP内の`README.txt`を参照してください。Intel Mac向けではありません。
 
-ソースから配布ZIPを作り直すときは、公式OpenUtau `0.1.576`のソースとarm64版アプリを用意し、`scripts/build_openutau_au_pinch.sh`でピンチ対応アプリを生成します。`OPENUTAU_SOURCE`には公式タグのチェックアウト、`OPENUTAU_PINCH_APP`には新規出力先、`DOTNET`には.NET 10 SDKを指定します。検証済みアプリを`/Applications/OpenUtau Alt.app`に置き、`sh distribution/build_macos_arm64.sh`を実行します。後者は実行ファイル・`OpenUtau.dll`・`OpenUtau.Core.dll`・ピンチ補助ライブラリのSHA-256を照合してからAUと中継をビルドし、`dist/`にZIPを作ります。声ライブラリや譜面は含めません。
+現行版（OpenUtau `0.1.577.8 Alpha`ベース）のソースからの再ビルド・配布ZIP生成手順は [docs/plus.md](docs/plus.md) を参照してください。`distribution/build_macos_arm64.sh`は検証済みセットアップZIP（`PLUS_BASE_ZIP`）と`build/plus/osx-arm64/`のビルド成果物からAU・中継・`セットアップ.app`を組み上げ、`dist/`にZIPを作ります。声ライブラリや譜面は含めません。
 
 ## Logic Proで使う
 
