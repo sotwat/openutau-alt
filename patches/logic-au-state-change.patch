@@ -1,17 +1,153 @@
 --- a/src/detail/auv2/auv2_base_classes.h
 +++ b/src/detail/auv2/auv2_base_classes.h
-@@ -583 +583,4 @@
--  }
+@@ -23,6 +23,7 @@
+ #include <mutex>
+ #include <optional>
+ #include <string>
++#include <unordered_map>
+ 
+ #include "process.h"
+ #include "parameter.h"
+@@ -580,7 +581,10 @@
+   // ---------------- Clap::IHost
+   void mark_dirty() override
+   {
 +    PropertyChanged(kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0);
-+  }
+   }
 +  OSStatus ReportSaveFailure(OSStatus result);
 +  std::atomic<bool> _reportedSaveFailure{false};
+   void restartPlugin() override
+   {
+   }
+@@ -605,8 +609,10 @@
+   void param_clear(clap_id param, clap_param_clear_flags flags) override
+   {
+   }
++  void syncParametersFromClap();
+   void param_request_flush() override
+   {
++    syncParametersFromClap();
+   }
+ 
+   void latency_changed() override;
+@@ -795,6 +801,7 @@
+   // taken by the audio thread: SetParameter() and the process adapter read the
+   // tree under render and must not block. See the note on Clumps above.
+   std::mutex _paramTreeMutex;
++  std::unordered_map<AudioUnitParameterID, AudioUnitParameterValue> _preInitParams;
+   std::vector<AudioUnitParameterID> _orderedParameterList;
+   bool _paramOrderingProvided{false};
+   Clumps _clumps;
 --- a/src/wrapasauv2.cpp
 +++ b/src/wrapasauv2.cpp
-@@ -1369 +1369,12 @@
+@@ -585,6 +585,11 @@
+         _processAdapter->addParameterEvent(param, inValue, inBufferOffsetInFrames);
+       }
+     }
++    else if (!_initialized)
++    {
++      std::lock_guard<std::mutex> guard(_paramTreeMutex);
++      _preInitParams[inID] = inValue;
++    }
+   }
+   return AUBase::SetParameter(inID, inScope, inElement, inValue, inBufferOffsetInFrames);
+ }
+@@ -1125,11 +1130,88 @@
+                                      _midi_supported_dialects, clapAudioInputs, clapAudioOutputs);
+ 
+     _plugin->activate();
++    if (_plugin->_ext._params && _plugin->_ext._params->flush)
++    {
++      std::vector<clap_event_param_value_t> pending;
++      {
++        std::lock_guard<std::mutex> guard(_paramTreeMutex);
++        for (const auto &entry : _preInitParams)
++        {
++          auto found = _parametertree.find(entry.first);
++          if (found != _parametertree.end())
++          {
++            const auto &info = found->second->info();
++            clap_event_param_value_t ev{};
++            ev.header.size = sizeof(ev);
++            ev.header.time = 0;
++            ev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
++            ev.header.type = CLAP_EVENT_PARAM_VALUE;
++            ev.param_id = info.id;
++            ev.cookie = info.cookie;
++            ev.note_id = -1;
++            ev.port_index = -1;
++            ev.channel = -1;
++            ev.key = -1;
++            ev.value = entry.second;
++            pending.push_back(ev);
++          }
++        }
++        _preInitParams.clear();
++      }
++      if (!pending.empty())
++      {
++        clap_input_events_t inEvents{};
++        inEvents.ctx = &pending;
++        inEvents.size = [](const clap_input_events_t *list) -> uint32_t {
++          return static_cast<uint32_t>(
++              static_cast<const std::vector<clap_event_param_value_t> *>(list->ctx)->size());
++        };
++        inEvents.get = [](const clap_input_events_t *list, uint32_t index) -> const clap_event_header_t * {
++          const auto &vec = *static_cast<const std::vector<clap_event_param_value_t> *>(list->ctx);
++          return index < vec.size() ? &vec[index].header : nullptr;
++        };
++        clap_output_events_t outEvents{};
++        outEvents.ctx = nullptr;
++        outEvents.try_push = [](const clap_output_events_t *, const clap_event_header_t *) -> bool {
++          return true;
++        };
++        _plugin->_ext._params->flush(_plugin->_plugin, &inEvents, &outEvents);
++      }
++    }
+     _plugin->start_processing();
+     _initialized = true;
+   }
+ }
+ 
++void WrapAsAUV2::syncParametersFromClap()
++{
++  if (!_plugin || !_plugin->_plugin || !_plugin->_ext._params) return;
++  std::vector<std::pair<AudioUnitParameterID, AudioUnitParameterValue>> updates;
++  {
++    std::lock_guard<std::mutex> guard(_paramTreeMutex);
++    for (const auto &entry : _parametertree)
++    {
++      double value = 0.0;
++      if (_plugin->_ext._params->get_value(_plugin->_plugin, entry.first, &value))
++      {
++        updates.emplace_back(static_cast<AudioUnitParameterID>(entry.first),
++                             static_cast<AudioUnitParameterValue>(value));
++      }
++    }
++  }
++  for (const auto &update : updates)
++  {
++    Globals()->SetParameter(update.first, update.second);
++    AudioUnitEvent myEvent{};
++    myEvent.mEventType = kAudioUnitEvent_ParameterValueChange;
++    myEvent.mArgument.mParameter.mAudioUnit = GetComponentInstance();
++    myEvent.mArgument.mParameter.mParameterID = update.first;
++    myEvent.mArgument.mParameter.mScope = kAudioUnitScope_Global;
++    myEvent.mArgument.mParameter.mElement = 0;
++    AUEventListenerNotify(NULL, NULL, &myEvent);
++  }
++}
++
+ void WrapAsAUV2::deactivateCLAP()
+ {
+   if (_plugin)
+@@ -1366,8 +1449,19 @@
+   }
+ }
+ 
 -OSStatus WrapAsAUV2::SaveState(CFPropertyListRef *ptPList)
 +OSStatus WrapAsAUV2::ReportSaveFailure(OSStatus result)
-+{
+ {
 +  if (!_reportedSaveFailure.exchange(true))
 +    CFUserNotificationDisplayNotice(
 +        0, kCFUserNotificationStopAlertLevel, nullptr, nullptr, nullptr,
@@ -22,30 +158,144 @@
 +}
 +
 +OSStatus WrapAsAUV2::SaveState(CFPropertyListRef *ptPList) try
-@@ -1384 +1395,2 @@
++{
+   if (!ptPList) return kAudioUnitErr_InvalidParameter;
+ 
+   if (!IsInitialized()) return kAudioUnitErr_Uninitialized;
+@@ -1380,14 +1474,66 @@
+   }
+   else
+   {
++    if (_plugin->_ext._params && _plugin->_ext._params->flush)
++    {
++      std::vector<clap_event_param_value_t> pending;
++      {
++        std::lock_guard<std::mutex> guard(_paramTreeMutex);
++        for (const auto &entry : _parametertree)
++        {
++          AudioUnitParameterValue auValue = Globals()->GetParameter(entry.first);
++          double clapValue = 0.0;
++          if (_plugin->_ext._params->get_value(_plugin->_plugin, entry.first, &clapValue) &&
++              std::fabs(static_cast<double>(auValue) - clapValue) > 1e-6)
++          {
++            const auto &info = entry.second->info();
++            clap_event_param_value_t ev{};
++            ev.header.size = sizeof(ev);
++            ev.header.time = 0;
++            ev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
++            ev.header.type = CLAP_EVENT_PARAM_VALUE;
++            ev.param_id = info.id;
++            ev.cookie = info.cookie;
++            ev.note_id = -1;
++            ev.port_index = -1;
++            ev.channel = -1;
++            ev.key = -1;
++            ev.value = auValue;
++            pending.push_back(ev);
++          }
++        }
++        _preInitParams.clear();
++      }
++      if (!pending.empty())
++      {
++        clap_input_events_t inEvents{};
++        inEvents.ctx = &pending;
++        inEvents.size = [](const clap_input_events_t *list) -> uint32_t {
++          return static_cast<uint32_t>(
++              static_cast<const std::vector<clap_event_param_value_t> *>(list->ctx)->size());
++        };
++        inEvents.get = [](const clap_input_events_t *list, uint32_t index) -> const clap_event_header_t * {
++          const auto &vec = *static_cast<const std::vector<clap_event_param_value_t> *>(list->ctx);
++          return index < vec.size() ? &vec[index].header : nullptr;
++        };
++        clap_output_events_t outEvents{};
++        outEvents.ctx = nullptr;
++        outEvents.try_push = [](const clap_output_events_t *, const clap_event_header_t *) -> bool {
++          return true;
++        };
++        _plugin->_ext._params->flush(_plugin->_plugin, &inEvents, &outEvents);
++      }
++    }
+     Clap::StateMemento chunk;
 -    _plugin->_ext._state->save(_plugin->_plugin, chunk);
 +    if (!_plugin->_ext._state->save(_plugin->_plugin, chunk) || !chunk.size())
 +      return ReportSaveFailure(kAudioUnitErr_CannotDoInCurrentContext);
-@@ -1388 +1400 @@
+ 
+ #if DICTIONARY_STREAM_FORMAT_JUCE
+     auto err = ausdk::AUBase::SaveState(ptPList);
 -    if (err != noErr) return err;
 +    if (err != noErr) return ReportSaveFailure(err);
-@@ -1390,0 +1403 @@
+ 
+     CFDataRef tData = CFDataCreate(0, (UInt8 *)chunk.data(), chunk.size());
 +    if (!tData) return ReportSaveFailure(kAudio_MemFullError);
-@@ -1397,0 +1411 @@
+     CFMutableDictionaryRef dict = (CFMutableDictionaryRef)*ptPList;
+ 
+     CFDictionarySetValue(dict, CFSTR("jucePluginState"), tData);
+@@ -1395,11 +1542,14 @@
+     chunk.clear();
+ #else
+     CFDataRef tData = CFDataCreate(0, (UInt8 *)chunk.data(), chunk.size());
 +    if (!tData) return ReportSaveFailure(kAudio_MemFullError);
-@@ -1401,0 +1416,2 @@
-+
+     const AudioComponentDescription desc = GetComponentDescription();
+ 
+     auto dict = ausdk::Owned<CFMutableDictionaryRef>::from_create(CFDictionaryCreateMutable(
+         nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
+ 
 +    if (!*dict) { CFRelease(tData); return ReportSaveFailure(kAudio_MemFullError); }
-@@ -1433,0 +1450 @@
++
+     // first step -> save the version to the data ref
+     SInt32 value = 0;  // kCurrentSavedStateVersion;
+ 
+@@ -1431,14 +1581,21 @@
+ #endif
+   }
+ 
 +  _reportedSaveFailure.store(false);
-@@ -1434,0 +1452,2 @@
+   return noErr;
 +} catch (const std::bad_alloc &) {
 +  return ReportSaveFailure(kAudio_MemFullError);
-@@ -1477 +1496,2 @@
+ }
+ 
+ OSStatus WrapAsAUV2::RestoreState(CFPropertyListRef plist)
+ {
+   if (!plist) return kAudioUnitErr_InvalidParameter;
+ 
+-  if (!IsInitialized()) return kAudioUnitErr_Uninitialized;
++  // The CLAP instance is initialized by the wrapper constructor. Hosts may
++  // restore its state before AudioUnitInitialize supplies the render format.
++  if (!_plugin || !_plugin->_plugin) return kAudioUnitErr_Uninitialized;
++  if (!_plugin->_ext._state) return AUBase::RestoreState(plist);
++  auto guarantee_mainthread = _plugin->AlwaysMainThread();
+ 
+   CFDictionaryRef tDict = CFDictionaryRef(plist);
+ 
+@@ -1474,7 +1631,13 @@
+       UInt8 *streamData = (UInt8 *)(CFDataGetBytePtr(juceData));
+ 
+       chunk.setData(streamData, numBytes);
 -      _plugin->_ext._state->load(_plugin->_plugin, chunk);
 +      if (!_plugin->_ext._state->load(_plugin->_plugin, chunk))
 +        return kAudioUnitErr_InvalidPropertyValue;
-@@ -1500 +1520,2 @@
++      {
++        std::lock_guard<std::mutex> guard(_paramTreeMutex);
++        _preInitParams.clear();
++      }
++      syncParametersFromClap();
+     }
+     return noErr;
+   }
+@@ -1497,7 +1660,13 @@
+     {
+       Clap::StateMemento chunk;
+       chunk.setData(pData, lLen);
 -      _plugin->_ext._state->load(_plugin->_plugin, chunk);
 +      if (!_plugin->_ext._state->load(_plugin->_plugin, chunk))
 +        return kAudioUnitErr_InvalidPropertyValue;
++      {
++        std::lock_guard<std::mutex> guard(_paramTreeMutex);
++        _preInitParams.clear();
++      }
++      syncParametersFromClap();
+     }
+   }
+   return noErr;

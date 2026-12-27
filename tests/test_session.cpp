@@ -1227,3 +1227,63 @@ TEST_CASE("MIDI stop sends pending notes before its acknowledgement, cancel disc
         CHECK(ack.payload.find(take == 1 ? R"("noteCount":2)" : R"("noteCount":0)") != std::string::npos);
     }
 }
+
+TEST_CASE("QueuePersistedState exposes TrackNo immediately and preserves explicit overrides before init") {
+    const std::vector<float> left = {0.25f, -0.25f, 0.5f, -0.5f};
+    const std::vector<float> right = left;
+    const std::string hash = HashOf(WirePcm(left, right));
+    const auto savedTrack2 = BuildOus2V1(
+        2, 44100.0,
+        {
+            {2, 0.0, 1000.0, hash, left, right},
+        });
+
+    // 1. Immediately visible before SetHostSampleRate().
+    {
+        TempDir dir;
+        Session s(dir.path);
+        s.ListenDirectly();
+        REQUIRE(s.Start());
+        REQUIRE(s.QueuePersistedState(savedTrack2));
+        CHECK(s.TrackNo() == 2);
+        s.Stop();
+    }
+
+    // 2. Explicit SetTrackNo() after QueuePersistedState() and before SetHostSampleRate() wins.
+    {
+        TempDir dir;
+        Session s(dir.path);
+        s.ListenDirectly();
+        REQUIRE(s.Start());
+        REQUIRE(s.QueuePersistedState(savedTrack2));
+        CHECK(s.TrackNo() == 2);
+        s.SetTrackNo(3);
+        CHECK(s.TrackNo() == 3);
+        s.SetHostSampleRate(44100.0);
+        REQUIRE(WaitUntil([&] { return s.IsSynced(); }));
+        CHECK(s.TrackNo() == 3);
+
+        // Updated track must be re-serialized into persisted state.
+        std::shared_ptr<const std::vector<uint8_t>> resaved;
+        REQUIRE(WaitUntil([&] {
+            return s.GetPersistedState(resaved) && resaved && resaved->size() > 16 &&
+                   ReadU32(*resaved, 8) == 3u;
+        }));
+        s.Stop();
+    }
+
+    // 3. SetTrackNo() clears IsSynced() until the worker republishes the new track timeline.
+    {
+        TempDir dir;
+        Session s(dir.path);
+        s.ListenDirectly();
+        REQUIRE(s.Start());
+        REQUIRE(s.QueuePersistedState(savedTrack2));
+        s.SetHostSampleRate(44100.0);
+        REQUIRE(WaitUntil([&] { return s.IsSynced(); }));
+        s.SetTrackNo(1);
+        CHECK_FALSE(s.IsSynced());
+        REQUIRE(WaitUntil([&] { return s.IsSynced() && s.TrackNo() == 1; }));
+        s.Stop();
+    }
+}

@@ -146,17 +146,25 @@ jobs:
             -class OpenUtau.Core.Format.MusicXMLTest \
             -class OpenUtau.Core.Format.SvpTest \
             -class OpenUtau.Core.OnnxRuntimeVersionTest \
+            -class OpenUtau.Core.ExportWriteTest \
             -class OpenUtau.Core.Pipeline.NoteGainTest \
+            -class OpenUtau.Core.Pipeline.PhraseBuildGateTest \
+            -class OpenUtau.Core.Pipeline.PhraseSourceBuilderTest \
             -class OpenUtau.Core.PitchWriteEquivalenceTest \
+            -class OpenUtau.Core.RenderCancellationTest \
+            -class OpenUtau.Core.Render.RenderViewTest \
             -class OpenUtau.Core.SineFallbackTest \
             -class OpenUtau.Core.TimeAxisTest \
+            -class OpenUtau.Core.Ustx.UstxYamlTest \
             -class OpenUtau.Core.Util.DirectLyricInputTest \
+            -class OpenUtau.Core.XsyVariantTest \
             -class OpenUtau.Core.Util.VocalTechniquesTest \
             -class OpenUtau.Plugins.JaVcvJsTest \
             -class OpenUtau.Plugins.JsPhonemizerTest \
             -noColor -parallelMode none
           dotnet run --no-build --project _openutau_src/OpenUtau.Test -- \
             -method OpenUtau.Core.Util.YamlValidatorTest.EveryKeyHasADescription \
+            -method OpenUtau.Core.Util.YamlValidatorTest.SuggestsKnownValuesOfFreeTextKeys \
             -method OpenUtau.App.UtauVAutoPitchTest.SeparatedSelectionsKeepUnselectedNotesAndCurveSamples \
             -method OpenUtau.App.UtauVAutoPitchTest.RestraintRemovesDetuningWithoutFlatteningAllExpression \
             -method OpenUtau.App.UtauVAutoPitchTest.RestraintCentersEachNoteAndBoundsOctaveSizedSpikes \

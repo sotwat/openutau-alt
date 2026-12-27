@@ -230,7 +230,7 @@ void Session::Run() {
         const bool audioComplete = store_.Missing(layout_).empty();
         {
             std::lock_guard<std::mutex> lock(stateMutex_);
-            synced_.store(!pendingState_ && audioComplete);
+            synced_.store(!pendingState_ && audioComplete && builtTrack_ == trackNo_.load());
             restoring_.store(pendingState_ != nullptr);
         }
         // Retired snapshots are freed here, on this thread: releasing one can take a lock inside
@@ -253,6 +253,11 @@ void Session::Run() {
 bool Session::GetPersistedState(std::shared_ptr<const std::vector<uint8_t>> &state,
                                 bool waitForTransfer) const {
     std::unique_lock<std::mutex> lock(stateMutex_);
+    if (waitForTransfer && running_.load() && persistedDirty_.load()) {
+        stateReady_.wait_for(lock, std::chrono::milliseconds(500), [this] {
+            return !persistedDirty_.load();
+        });
+    }
     if (waitForTransfer && persistedUnavailable_ && connected_.load()) {
         // Logic can query class info while OpenUtau is still delivering the new clips.
         stateReady_.wait_for(lock, std::chrono::seconds(2), [this] {
@@ -271,6 +276,8 @@ bool Session::QueuePersistedState(std::vector<uint8_t> state) {
     }
     auto snapshot = std::make_shared<const std::vector<uint8_t>>(std::move(state));
     std::lock_guard<std::mutex> lock(stateMutex_);
+    trackNo_.store(project.track);
+    pendingStateTrackEpoch_ = trackEpoch_.fetch_add(1) + 1;
     pendingState_ = std::move(snapshot);
     restoring_.store(true);
     synced_.store(false);
@@ -294,6 +301,10 @@ void Session::RestoreLegacyTrack(int track) {
 
 void Session::UpdatePersistedState() {
     if (!persistedDirty_.exchange(false)) return;
+    struct DirtyNotifier {
+        std::condition_variable &cv;
+        ~DirtyNotifier() { cv.notify_all(); }
+    } notifier{stateReady_};
     {
         std::lock_guard<std::mutex> lock(stateMutex_);
         if (pendingState_) return;
@@ -463,9 +474,16 @@ void Session::ApplyPersistedState() {
     }
     std::lock_guard<std::mutex> lock(stateMutex_);
     if (pendingState_ != snapshot) return;
+    const bool keepRestoredTrack = (trackEpoch_.load() == pendingStateTrackEpoch_);
+    const int activeTrack = keepRestoredTrack ? project.track : trackNo_.load();
+    if (activeTrack >= 0 && activeTrack <= kMaxTrackNo) {
+        trackSlots = std::max(trackSlots, static_cast<size_t>(activeTrack) + 1);
+    }
     tracks_.resize(trackSlots);
     store_ = std::move(restored);
-    trackNo_.store(project.track);
+    if (keepRestoredTrack) {
+        trackNo_.store(project.track);
+    }
     layout_ = std::move(parts);
     dirty_ = true;
     persistedState_ = snapshot;
@@ -473,8 +491,8 @@ void Session::ApplyPersistedState() {
     persistedCache_.clear();
     persistedCacheSource_.reset();
     persistedCacheRate_ = 0.0;
-    if (project.version == kPersistVersionV1) {
-        // Re-encode legacy uncompressed snapshots on the next save pass.
+    if (project.version == kPersistVersionV1 || !keepRestoredTrack) {
+        // Re-encode legacy uncompressed snapshots or an updated track choice on the next save pass.
         persistedDirty_.store(true);
     }
 }

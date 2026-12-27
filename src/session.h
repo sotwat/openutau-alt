@@ -123,7 +123,13 @@ public:
 
     /// Which OpenUtau track this instance routes. OpenUtau's volume/pan/mute fields remain on the
     /// wire for compatibility, but the bridge emits pre-fader audio and the DAW owns those controls.
-    void SetTrackNo(int trackNo) { trackNo_.store(trackNo); persistedDirty_.store(true); }
+    void SetTrackNo(int trackNo) {
+        trackEpoch_.fetch_add(1);
+        if (trackNo_.exchange(trackNo) != trackNo) {
+            synced_.store(false);
+        }
+        persistedDirty_.store(true);
+    }
     int TrackNo() const { return trackNo_.load(); }
 
     /// Main thread. A bounded, immutable snapshot of the selected track, layout, and rendered
@@ -300,6 +306,8 @@ private:
     TimelineBox timeline_;
     std::atomic<double> hostRate_{0.0};
     std::atomic<int> trackNo_{0};
+    std::atomic<uint64_t> trackEpoch_{0};
+    uint64_t pendingStateTrackEpoch_ = 0;
     /// Set by the track picker, consumed by the plugin's process/flush path so the change is
     /// reported to the host as a parameter movement rather than silently applied.
     std::atomic<bool> trackRequestPending_{false};

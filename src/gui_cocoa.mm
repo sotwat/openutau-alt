@@ -160,7 +160,9 @@ static std::string TrackLabel(const bridge::TrackInfo &track, size_t index) {
 
     // The rows.
     _connection.stringValue = current.connected
-        ? [NSString stringWithFormat:@"Connected on port %d", current.port]
+        ? (current.port > 0
+               ? [NSString stringWithFormat:@"Connected on port %d", current.port]
+               : @"Connected (relay)")
         : @"Not connected";
     _connection.textColor =
         current.connected ? NSColor.controlAccentColor : NSColor.secondaryLabelColor;
@@ -492,6 +494,8 @@ void InfoWindow::EmbedInto(void *parent) {
     state->panel.frame = host.bounds;
     state->panel.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     state->floatingMode = false;  // The panel now lives in the host's hierarchy.
+    [state->panel refresh];
+    [state->panel startTimer];
 }
 
 void InfoWindow::OwnTo(void *owner) {
