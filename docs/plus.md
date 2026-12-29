@@ -22,7 +22,7 @@
 
 - [UtauV bf6c09f](https://github.com/emeraldsingers/UtauV/tree/bf6c09f436bc91e0285e6e426184b8864b2776e8) からキー分析、ハモリ生成とダイアログ、DIFFS ES+、DIFFS FI、KO C+V。既存のコマンド方式に合わせ、専用テストも移植しました。
 - [OpenUtau Lunai 8dbc053](https://github.com/keirokeer/OpenUtau-lunai/tree/8dbc0530d9543e9b6f4ea854ba72f3e339b375e5) からJapanese+とSVP出力。音程追従、スケール、品質プリセットはAlt側で実装しました。
-- [HuanMoovo c0b8ec7](https://github.com/HuanMoovo/OpenUtau/tree/c0b8ec74bc37340ba2463e18d5a7c32a93610996) から時間軸の二分探索、原音エイリアス探索の効率化、立ち絵の自動検出。高速化の倍率は測定していません。
+- [HuanMoovo c0b8ec7](https://github.com/HuanMoovo/OpenUtau/tree/c0b8ec74bc37340ba2463e18d5a7c32a93610996) から時間軸の二分探索、原音エイリアス探索の効率化。高速化の倍率は測定していません。
 - [irorange27](https://github.com/irorange27/OpenUtau) のMIDI転写を移植し、パート位置と早期停止の処理を修正しました。
 
 - [HuanMoovo](https://github.com/HuanMoovo/OpenUtau) のテンポドラッグ、メイン画面のキー設定、対応レンダラーのフレーズ並列処理を移植しました。DiffSingerのセッションは直列のままです。

@@ -849,6 +849,24 @@ TEST_CASE("Session persists vocal audio losslessly as OUS2 v2 with strong compre
     CHECK(ReadU32(*saved, 4) == 2u);
     CHECK(saved->size() * 5 < pcm.size());  // < 20% of raw stereo float32
 
+    // Save a new route before activation, then validate the v2 checksum on re-load.
+    {
+        TempDir dir;
+        Session pending(dir.path);
+        REQUIRE(pending.QueuePersistedState(*saved));
+        pending.SetTrackNo(2);
+        std::shared_ptr<const std::vector<uint8_t>> rerouted;
+        REQUIRE(pending.GetPersistedState(rerouted, true));
+        REQUIRE(rerouted);
+        CHECK(ReadU32(*saved, 8) == 1u);
+        REQUIRE(pending.QueuePersistedState(*rerouted));
+        CHECK(pending.TrackNo() == 2);
+        pending.SetTrackNo(1);
+        REQUIRE(pending.GetPersistedState(rerouted, true));
+        REQUIRE(rerouted);
+        CHECK(*rerouted == *saved);
+    }
+
     // Changing track triggers re-serialization reusing the cached compressed clip bytes.
     const auto firstSize = saved->size();
     s1.SetTrackNo(2);
@@ -1259,6 +1277,11 @@ TEST_CASE("QueuePersistedState exposes TrackNo immediately and preserves explici
         CHECK(s.TrackNo() == 2);
         s.SetTrackNo(3);
         CHECK(s.TrackNo() == 3);
+        // A host can save again before activating the audio device.
+        std::shared_ptr<const std::vector<uint8_t>> immediate;
+        REQUIRE(s.GetPersistedState(immediate, true));
+        REQUIRE(immediate);
+        CHECK(ReadU32(*immediate, 8) == 3u);
         s.SetHostSampleRate(44100.0);
         REQUIRE(WaitUntil([&] { return s.IsSynced(); }));
         CHECK(s.TrackNo() == 3);

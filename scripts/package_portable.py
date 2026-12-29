@@ -56,7 +56,7 @@ https://github.com/openutau/OpenUtau
 https://github.com/emeraldsingers/UtauV
 https://github.com/keirokeer/OpenUtau-lunai
 https://github.com/irorange27/OpenUtau
-ショートカット変更、テンポのドラッグ、並列レンダリング、テンポ・拍子の検索と立ち絵の自動検出は https://github.com/HuanMoovo/OpenUtau から移植しています。
+ショートカット変更、テンポのドラッグ、並列レンダリング、テンポ・拍子の検索は https://github.com/HuanMoovo/OpenUtau から移植しています。
 ヘッドレス書き出しは https://github.com/boxboy523/OpenUtau-Headless 、HiFiUTAUは https://github.com/myueqf/OpenUtau を基にしています。HiFiUTAUの専用モデルは含みません。
 ''',encoding='utf-8-sig')
     z=D/(name+'.zip')

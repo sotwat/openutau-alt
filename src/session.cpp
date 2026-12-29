@@ -253,7 +253,7 @@ void Session::Run() {
 bool Session::GetPersistedState(std::shared_ptr<const std::vector<uint8_t>> &state,
                                 bool waitForTransfer) const {
     std::unique_lock<std::mutex> lock(stateMutex_);
-    if (waitForTransfer && running_.load() && persistedDirty_.load()) {
+    if (waitForTransfer && !pendingState_ && running_.load() && persistedDirty_.load()) {
         stateReady_.wait_for(lock, std::chrono::milliseconds(500), [this] {
             return !persistedDirty_.load();
         });
@@ -266,6 +266,25 @@ bool Session::GetPersistedState(std::shared_ptr<const std::vector<uint8_t>> &sta
     }
     if (persistedUnavailable_) return false;
     state = pendingState_ ? pendingState_ : persistedState_;
+    // A host may override the route and save again before audio activation.
+    // Keep the immutable clip data intact, including snapshots waiting for a sample rate.
+    if (waitForTransfer && state && state->size() >= kPersistHeaderBytes) {
+        const int32_t track = trackNo_.load();
+        lock.unlock();
+        constexpr size_t offset = sizeof(kPersistTag) + sizeof(uint32_t);
+        if (std::memcmp(state->data() + offset, &track, sizeof(track)) != 0) {
+            auto copy = std::make_shared<std::vector<uint8_t>>(*state);
+            std::memcpy(copy->data() + offset, &track, sizeof(track));
+            uint32_t version;
+            std::memcpy(&version, copy->data() + sizeof(kPersistTag), sizeof(version));
+            if (version == kPersistVersionV2) {
+                const size_t end = copy->size() - kPersistTrailerBytes;
+                const auto checksum = Xxh64(copy->data(), end);
+                std::memcpy(copy->data() + end, &checksum, sizeof(checksum));
+            }
+            state = std::move(copy);
+        }
+    }
     return true;
 }
 

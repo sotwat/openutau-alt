@@ -416,6 +416,8 @@ bool StateLoad(const clap_plugin_t *plugin, const clap_istream_t *stream) try {
     if (!ReadAll(stream, &version, sizeof(version)) || (version != 1 && version != kStateVersion)) {
         return false;
     }
+    Bridge *self = Bridge::Of(plugin);
+    const int previousTrack = self->session.TrackNo();
     if (version == 2) {
         uint32_t size = 0;
         if (!ReadAll(stream, &size, sizeof(size)) || size > bridge::kPersistLimit || size < 8) return false;
@@ -428,12 +430,15 @@ bool StateLoad(const clap_plugin_t *plugin, const clap_istream_t *stream) try {
             state.resize(at + count);
             if (!ReadAll(stream, state.data() + at, count)) return false;
         }
-        return Bridge::Of(plugin)->session.QueuePersistedState(std::move(state));
+        if (!self->session.QueuePersistedState(std::move(state))) return false;
+    } else {
+        if (!ReadAll(stream, &trackNo, sizeof(trackNo))) return false;
+        self->session.RestoreLegacyTrack(ClampTrack(static_cast<double>(trackNo)));
     }
-    if (!ReadAll(stream, &trackNo, sizeof(trackNo))) {
-        return false;
+    // A state load changes the host's cached value without an automation gesture.
+    if (previousTrack != self->session.TrackNo() && self->hostParams && self->hostParams->rescan) {
+        self->hostParams->rescan(self->host, CLAP_PARAM_RESCAN_VALUES);
     }
-    Bridge::Of(plugin)->session.RestoreLegacyTrack(ClampTrack(static_cast<double>(trackNo)));
     return true;
 } catch (const std::bad_alloc &) {
     return false;

@@ -164,7 +164,7 @@ MCP Bridge v0.1.1-test.3（KakaruHayate）のソースとライセンスはMCP-s
 ソース：https://github.com/sotwat/openutau-alt
 OpenUtau Alt は非公式の派生版です。キー推定とハモリ生成、フィンランド語・韓国語の音素変換にUtauVのコードを利用しています。https://github.com/emeraldsingers/UtauV
 日本語のJapanese+とSVP書き出しはOpenUtau Lunai、スペイン語のDIFFS ES+はUtauVから移植しました。https://github.com/keirokeer/OpenUtau-lunai
-テンポと拍子の検索、原音の別名処理、立ち絵の自動検出にはHuanMoovo版のコードを利用しています。https://github.com/HuanMoovo/OpenUtau
+テンポと拍子の検索、原音の別名処理にはHuanMoovo版のコードを利用しています。https://github.com/HuanMoovo/OpenUtau
 並列レンダリングなどにHuanMoovo版の変更を使用しています。
 画面なしでの書き出し　https://github.com/boxboy523/OpenUtau-Headless
 HiFiUTAU　https://github.com/myueqf/OpenUtau

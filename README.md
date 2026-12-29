@@ -76,7 +76,7 @@ OpenUtau Alt は [OpenUtau 0.1.577.8 Alpha](https://github.com/openutau/OpenUtau
 | ハモリと多言語の発音 | [emeraldsingers / UtauV](https://github.com/emeraldsingers/UtauV/tree/bf6c09f436bc91e0285e6e426184b8864b2776e8) | キー推定、ハモリ生成、スペイン語・フィンランド語・韓国語の音素変換 |
 | Synthesizer V形式の書き出し、日本語の発音 | [keirokeer / OpenUtau Lunai](https://github.com/keirokeer/OpenUtau-lunai/tree/8dbc0530d9543e9b6f4ea854ba72f3e339b375e5) | SVP出力、Japanese+ |
 | ショートカットのカスタマイズ | [HuanMoovo / GlobalHotkeyCommands](https://github.com/HuanMoovo/OpenUtau/blob/c0b8ec74bc37340ba2463e18d5a7c32a93610996/OpenUtau.Core/Util/GlobalHotkeyCommands.cs) | メイン画面の設定を基に、Altでトラック、ピアノロール、歌詞入力、音符検索、原音設定、表現グラフまで拡張 |
-| 編集操作と処理の高速化 | [HuanMoovo / OpenUtau](https://github.com/HuanMoovo/OpenUtau/tree/c0b8ec74bc37340ba2463e18d5a7c32a93610996) | テンポのドラッグ、並列レンダリング、テンポ・拍子と原音の検索、立ち絵の検出 |
+| 編集操作と処理の高速化 | [HuanMoovo / OpenUtau](https://github.com/HuanMoovo/OpenUtau/tree/c0b8ec74bc37340ba2463e18d5a7c32a93610996) | テンポのドラッグ、並列レンダリング、テンポ・拍子と原音の検索 |
 | コマンドラインからの書き出し | [boxboy523 / OpenUtau-Headless](https://github.com/boxboy523/OpenUtau-Headless/tree/db6ddc728463197495ef39ef95886ccdf9970ddf) | 画面を開かずに歌声音源を一覧表示し、WAVを書き出す機能 |
 | HiFiUTAU | [myueqf / OpenUtau](https://github.com/myueqf/OpenUtau/tree/63b5f693c170685950352204c2ebe664f7865f25)・[専用モデルの配布元](https://github.com/xiaobaijunya/HIFIUTAU_model) | レンダラーを移植し、別のUTAU音源を選べるよう拡張。専用モデルは別途入手 |
 
